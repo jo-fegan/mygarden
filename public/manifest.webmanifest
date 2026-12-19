@@ -1,0 +1,18 @@
+{
+  "name": "My Garden Planner",
+  "short_name": "My Garden",
+  "description": "Plan and organise your vegetable garden.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f4ed",
+  "theme_color": "#315b3f",
+  "icons": [
+    {
+      "src": "./garden-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
