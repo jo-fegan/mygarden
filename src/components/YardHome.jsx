@@ -22,7 +22,6 @@ export default function YardHome({ yards, onCreate, onOpen, onSignOut, loading, 
         <button className="quiet-button" onClick={onSignOut}>Sign out</button>
       </header>
       <section className="home-intro">
-        <p className="eyebrow">CAIRNS · QUEENSLAND</p>
         <h1>Your outdoor spaces</h1>
         <p>Start with a yard. You can shape its grid as your garden grows.</p>
       </section>

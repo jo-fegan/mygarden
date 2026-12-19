@@ -64,6 +64,7 @@ If either Supabase value is missing, the app displays a configuration error rath
 - Garden-bed cells are stored in a membership table and grouped by edge-adjacency. Saving the grid and bed metadata is an atomic database function.
 - A service worker and web manifest make the site installable. Garden data still requires a network connection.
 - Weather provider boundary is in `src/lib/weather.js`. It currently makes no requests; Open-Meteo is the planned provider.
+- The app does not collect or persist geographic coordinates. For a future forecast feature, request browser location permission only when the user asks for a forecast, keep coordinates in memory, and send them over HTTPS in a POST request to a server-side function. The function can forward the request to the weather provider without writing coordinates to the database or logs; use `Cache-Control: no-store` and do not include coordinates in URLs. The weather provider will still receive the coordinates, so disclose that to users and choose a provider whose data practices are acceptable.
 
 ## Known limitations / next features
 
@@ -71,7 +72,7 @@ If either Supabase value is missing, the app displays a configuration error rath
 - Forecast and actual sowing, flowering, fruiting, and harvest dates.
 - Dated garden notes.
 - Climate-suitable planting suggestions and crop rotation advice.
-- Weather forecasts for postcode 4870 using Open-Meteo.
+- On-demand weather forecasts using Open-Meteo.
 - Grid dimensions, cell scale, and yard deletion/editing are not configurable yet.
 
 Future gardening advice may refer to [Gardenate](https://gardenate.com/) and [Rob Pyne's Tropical Gardening](https://robpyne.com.au/tropical-gardening/). This app links to those references; it does not copy their articles or scrape them.
