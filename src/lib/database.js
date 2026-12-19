@@ -22,14 +22,15 @@ export async function createYard(name) {
 }
 
 export async function loadYard(yardId) {
-  const [yardResult, cellsResult, bedsResult, bedCellsResult] = await Promise.all([
+  const [yardResult, cellsResult, bedsResult, bedCellsResult, plantingsResult] = await Promise.all([
     supabase.from("yards").select("*").eq("id", yardId).single(),
-    supabase.from("garden_cells").select("row_index, column_index, zone_type").eq("yard_id", yardId),
-    supabase.from("garden_beds").select("id, name, sun_exposure").eq("yard_id", yardId),
+    supabase.from("garden_cells").select("row_index, column_index, zone_type, sun_level").eq("yard_id", yardId),
+    supabase.from("garden_beds").select("id, name").eq("yard_id", yardId),
     supabase.from("garden_bed_cells").select("bed_id, row_index, column_index").eq("yard_id", yardId),
+    supabase.from("plantings").select("id, row_index, column_index, vegetable_id, stage").eq("yard_id", yardId),
   ]);
 
-  for (const result of [yardResult, cellsResult, bedsResult, bedCellsResult]) {
+  for (const result of [yardResult, cellsResult, bedsResult, bedCellsResult, plantingsResult]) {
     if (result.error) throw result.error;
   }
 
@@ -42,19 +43,20 @@ export async function loadYard(yardId) {
         .filter((cell) => cell.bed_id === bed.id)
         .map(({ row_index, column_index }) => ({ row_index, column_index })),
     })),
+    plantings: plantingsResult.data,
   };
 }
 
-export async function saveYardLayout(yardId, cells, beds) {
+export async function saveYardLayout(yardId, cells, beds, plantings) {
   const { error } = await supabase.rpc("save_yard_layout", {
     p_yard_id: yardId,
     p_cells: cells,
-    p_beds: beds.map(({ id, name, sun_exposure, cells: positions }) => ({
+    p_beds: beds.map(({ id, name, cells: positions }) => ({
       id,
       name,
-      sun_exposure,
       cells: positions,
     })),
+    p_plantings: plantings,
   });
 
   if (error) throw error;

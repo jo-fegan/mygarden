@@ -6,11 +6,19 @@ export const ZONES = [
   { value: "edging", label: "Edging" },
 ];
 
-export const SUN_EXPOSURES = [
-  { value: "unknown", label: "Unknown" },
-  { value: "full_sun", label: "Full sun" },
-  { value: "part_sun", label: "Part sun" },
-  { value: "shade", label: "Shade" },
+export const SUN_LEVELS = [
+  { value: "full_sun", label: "Full sun", icon: "☀" },
+  { value: "partial_sun", label: "Partial sun", icon: "◐" },
+  { value: "no_sun", label: "No sun", icon: "○" },
+  { value: "not_set", label: "Not set", icon: "?" },
+];
+
+export const PLANT_STAGES = [
+  { value: "seed", label: "Seed" },
+  { value: "seedling", label: "Seedling" },
+  { value: "flowering", label: "Flowering" },
+  { value: "fruiting", label: "Fruiting" },
+  { value: "dying", label: "Dying" },
 ];
 
 export function positionKey(row, column) {
@@ -22,7 +30,16 @@ export function makeEmptyCells(rows, columns) {
     row_index: Math.floor(index / columns),
     column_index: index % columns,
     zone_type: "unassigned",
+    sun_level: "not_set",
   }));
+}
+
+export function getVisiblePlantings(plantings, cells) {
+  const bedCells = new Set(
+    cells.filter((cell) => cell.zone_type === "garden_bed")
+      .map((cell) => positionKey(cell.row_index, cell.column_index)),
+  );
+  return plantings.filter((plant) => bedCells.has(positionKey(plant.row_index, plant.column_index)));
 }
 
 export function rebuildBeds(cells, existingBeds) {
@@ -71,7 +88,6 @@ export function rebuildBeds(cells, existingBeds) {
     return {
       id,
       name: previous?.name || `Bed ${index + 1}`,
-      sun_exposure: previous?.sun_exposure || "unknown",
       cells: component.map((key) => {
         const [row_index, column_index] = key.split(":").map(Number);
         return { row_index, column_index };
