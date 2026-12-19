@@ -1,6 +1,6 @@
 # My Garden Planner
 
-A mobile-friendly personal garden planner for a property in Cairns, Queensland. The first release lets you sign in with an email magic link, create yards, paint a relative grid, and name connected garden beds with their sun exposure. Grid squares are not to scale.
+A mobile-friendly personal garden planner for a property in a given climate. The first release lets you sign in with an email magic link, create yards, paint a relative grid, and name connected garden beds with their sun exposure. Grid squares are not to scale.
 
 ## Browser-only setup
 
