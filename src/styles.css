@@ -88,6 +88,8 @@ input:focus, select:focus { border-color: var(--green); }
 .zone-option { display: inline-flex; align-items: center; gap: 7px; border: 1px solid transparent; border-radius: 7px; padding: 7px 9px; color: #58635a; background: transparent; font-size: 12px; }
 .zone-option:hover { background: #f1f3ed; }
 .zone-option.selected { border-color: #bdc9b9; background: #edf2eb; color: var(--green-dark); font-weight: 700; }
+.sun-map-toggle { margin-bottom: 5px; }
+.sun-map-icon { display: inline-grid; place-items: center; width: 15px; color: #966322; font-size: 15px; line-height: 1; }
 .zone-swatch { display: inline-block; width: 13px; height: 13px; border: 1px solid rgba(30,50,35,.18); border-radius: 3px; }
 .zone-unassigned { background-color: #fbfaf6; }
 .zone-garden_bed { background-color: #98ae7a; }
@@ -97,13 +99,18 @@ input:focus, select:focus { border-color: var(--green); }
 .grid-help { flex: 0 0 180px; margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
 .grid-scroll { overflow: auto; padding-bottom: 5px; }
 .garden-grid { display: grid; grid-template-columns: repeat(var(--columns), minmax(24px, 1fr)); gap: 3px; width: min(100%, 720px); margin: 0 auto; touch-action: none; user-select: none; }
-.garden-cell { aspect-ratio: 1; min-width: 24px; border: 1px solid rgba(47, 66, 47, .12); border-radius: 3px; padding: 0; }
+.garden-cell { position: relative; aspect-ratio: 1; min-width: 24px; border: 1px solid rgba(47, 66, 47, .12); border-radius: 3px; padding: 0; }
 .garden-cell:hover { filter: brightness(.92); box-shadow: inset 0 0 0 2px rgba(37,68,46,.4); }
 .garden-cell.zone-unassigned { background: #fbfaf6; }
 .garden-cell.zone-garden_bed { background: #98ae7a; }
 .garden-cell.zone-lawn { background: #c4d69f; }
 .garden-cell.zone-path { background: #d7c9a8; }
 .garden-cell.zone-edging { background: #9d8772; }
+.grass-icon { position: absolute; inset: 20%; width: 60%; height: 60%; fill: none; stroke: #527b36; stroke-width: 1.8; stroke-linecap: round; }
+.plant-icon { display: grid; width: 100%; height: 100%; place-items: center; font-size: clamp(12px, 2.4vw, 23px); line-height: 1; }
+.sun-cell-icon { position: absolute; top: 1px; right: 1px; display: grid; width: 13px; height: 13px; place-items: center; border-radius: 50%; background: rgba(255,255,255,.82); color: #865a18; font-size: 11px; font-weight: 700; line-height: 1; }
+.sun-no_sun { color: #62685f; }
+.sun-not_set { color: #747a72; }
 .grid-loading { display: grid; min-height: 360px; place-items: center; color: var(--muted); }
 .bed-panel { padding: 19px; }
 .panel-title-row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 20px; }
@@ -113,6 +120,19 @@ input:focus, select:focus { border-color: var(--green); }
 .bed-panel > label, .bed-fields label { display: block; margin: 14px 0 6px; }
 .bed-fields { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .bed-fields .quiet-note { margin-top: 16px; }
+.plant-panel { margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--line); }
+.plant-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.plant-panel-heading h3 { margin: 0; font-size: 16px; }
+.plant-count { display: grid; place-items: center; min-width: 25px; height: 25px; border-radius: 50%; padding: 0 6px; background: var(--green-light); color: var(--green); font-size: 12px; font-weight: 700; }
+.plant-panel > label, .selected-plant label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 700; }
+.plant-mode-button { width: 100%; min-height: 39px; border: 1px solid #bdc9b9; border-radius: 8px; padding: 8px 11px; background: #f5f7f2; color: var(--green-dark); font-weight: 700; }
+.plant-mode-button:hover:not(:disabled), .plant-mode-button.selected { background: var(--green-light); }
+.selected-plant { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.selected-plant p { margin: 0; font-weight: 700; }
+.remove-plant-button { margin-top: 12px; border: 0; padding: 5px 0; background: transparent; color: #963f32; font-size: 13px; font-weight: 700; }
+.remove-plant-button:hover { text-decoration: underline; }
+.plant-source-links { margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.plant-source-links a { color: var(--green); }
 .panel-empty { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .editor-message { margin-top: 13px; }
 .save-hint { margin: 12px 0 0; color: #785e26; font-size: 12px; }
