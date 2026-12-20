@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { buildPlantStageEvents, formatGardenDate } from "../lib/plants.js";
 import { describeWeatherCode, weatherProvider } from "../lib/weather.js";
+
+const overviewCache = new Map();
+const weatherCache = new Map();
 
 function addDays(date, days) {
   const result = new Date(`${date}T00:00:00.000Z`);
@@ -27,21 +30,39 @@ function YardCalendar({ yard, onLoadOverview }) {
   const [weatherPlace, setWeatherPlace] = useState(() => storedWeatherPlace(yard.id));
   const [weather, setWeather] = useState(null);
   const [weatherError, setWeatherError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  async function load() {
+  const load = useCallback(async (refresh = false) => {
     setLoading(true);
     setWeatherError("");
     try {
-      setOverview(await onLoadOverview(yard.id));
+      let nextOverview = refresh ? null : overviewCache.get(yard.id);
+      if (!nextOverview) {
+        nextOverview = await onLoadOverview(yard.id);
+        overviewCache.set(yard.id, nextOverview);
+      }
+      setOverview(nextOverview);
       const savedPlace = storedWeatherPlace(yard.id);
-      if (savedPlace) setWeather(await weatherProvider.getForecast(savedPlace));
+      if (savedPlace) {
+        let nextWeather = refresh ? null : weatherCache.get(savedPlace);
+        if (!nextWeather) {
+          nextWeather = await weatherProvider.getForecast(savedPlace);
+          weatherCache.set(savedPlace, nextWeather);
+        }
+        setWeather(nextWeather);
+      } else {
+        setWeather(null);
+      }
     } catch (loadError) {
       setWeatherError(loadError.message || "Could not load the yard overview.");
     } finally {
       setLoading(false);
     }
-  }
+  }, [onLoadOverview, yard.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   async function submitWeather(event) {
     event.preventDefault();
@@ -51,6 +72,7 @@ function YardCalendar({ yard, onLoadOverview }) {
     setWeatherError("");
     try {
       const forecast = await weatherProvider.getForecast(place);
+      weatherCache.set(place, forecast);
       try {
         localStorage.setItem(`weather-place:${yard.id}`, place);
       } catch {
@@ -85,7 +107,10 @@ function YardCalendar({ yard, onLoadOverview }) {
 
   return (
     <section className="yard-calendar">
-      <h3>Two-week garden and weather plan</h3>
+      <div className="calendar-heading">
+        <h3>Two-week garden and weather plan</h3>
+        <button type="button" className="text-button" onClick={() => load(true)} disabled={loading}>Refresh plan</button>
+      </div>
       <form className="weather-location-form" onSubmit={submitWeather}>
         <label htmlFor={`weather-place-${yard.id}`}>Town or city for weather</label>
         <div>
@@ -128,6 +153,25 @@ function YardCalendar({ yard, onLoadOverview }) {
 export default function YardHome({ yards, onCreate, onOpen, onLoadOverview, onSignOut, loading, error }) {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [selectedYardIndex, setSelectedYardIndex] = useState(0);
+  const [carouselPaused, setCarouselPaused] = useState(false);
+  const selectedYard = yards[selectedYardIndex];
+
+  useEffect(() => {
+    if (selectedYardIndex >= yards.length) setSelectedYardIndex(Math.max(0, yards.length - 1));
+  }, [selectedYardIndex, yards.length]);
+
+  useEffect(() => {
+    if (carouselPaused || yards.length < 2) return undefined;
+    const timer = window.setInterval(() => {
+      setSelectedYardIndex((current) => (current + 1) % yards.length);
+    }, 12000);
+    return () => window.clearInterval(timer);
+  }, [carouselPaused, yards.length]);
+
+  function showYard(index) {
+    setSelectedYardIndex((index + yards.length) % yards.length);
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -154,20 +198,49 @@ export default function YardHome({ yards, onCreate, onOpen, onLoadOverview, onSi
       {loading ? (
         <p className="loading-message" role="status">Loading your yards…</p>
       ) : yards.length ? (
-        <section className="yard-list" aria-label="Your yards">
-          {yards.map((yard) => (
-            <article className="yard-card-wrap" key={yard.id}>
-              <button className="yard-card" onClick={() => onOpen(yard)}>
-                <span className="yard-card-art" aria-hidden="true">▦</span>
-                <span className="yard-card-content">
-                  <strong>{yard.name}</strong>
-                  <span>{yard.grid_rows} × {yard.grid_columns} cells</span>
-                </span>
-                <span className="yard-arrow" aria-hidden="true">↗</span>
-              </button>
-              <YardCalendar yard={yard} onLoadOverview={onLoadOverview} />
+        <section className="yard-carousel" aria-label="Yard plans">
+          <div className="yard-carousel-controls">
+            <div className="yard-carousel-position">
+              <span className="eyebrow">YARD {selectedYardIndex + 1} OF {yards.length}</span>
+              <div className="yard-carousel-dots" role="group" aria-label="Choose a yard plan">
+                {yards.map((yard, index) => (
+                  <button
+                    type="button"
+                    key={yard.id}
+                    className={`yard-carousel-dot ${index === selectedYardIndex ? "selected" : ""}`}
+                    aria-label={`Show ${yard.name} plan`}
+                    aria-pressed={index === selectedYardIndex}
+                    onClick={() => showYard(index)}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="yard-carousel-buttons">
+              <button type="button" className="quiet-button" onClick={() => showYard(selectedYardIndex - 1)} aria-label="Previous yard" disabled={yards.length < 2}>← Previous</button>
+              {yards.length > 1 && (
+                <button type="button" className="text-button" onClick={() => setCarouselPaused((paused) => !paused)} aria-pressed={carouselPaused}>
+                  {carouselPaused ? "Resume carousel" : "Pause on this yard"}
+                </button>
+              )}
+              <button type="button" className="quiet-button" onClick={() => showYard(selectedYardIndex + 1)} aria-label="Next yard" disabled={yards.length < 2}>Next →</button>
+            </div>
+          </div>
+          {selectedYard && (
+            <article className="yard-card-wrap" key={selectedYard.id}>
+              <div className="yard-card-row">
+                <button className="yard-card" onClick={() => onOpen(selectedYard)}>
+                  <span className="yard-card-art" aria-hidden="true">▦</span>
+                  <span className="yard-card-content">
+                    <strong>{selectedYard.name}</strong>
+                    <span>{selectedYard.grid_rows} × {selectedYard.grid_columns} cells</span>
+                  </span>
+                  <span className="yard-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button type="button" className="primary-button" onClick={() => onOpen(selectedYard)}>Edit yard</button>
+              </div>
+              <YardCalendar yard={selectedYard} onLoadOverview={onLoadOverview} />
             </article>
-          ))}
+          )}
         </section>
       ) : !error ? (
         <section className="empty-state">

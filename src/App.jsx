@@ -6,6 +6,7 @@ import ConfigError from "./components/ConfigError.jsx";
 import SignIn from "./components/SignIn.jsx";
 import YardEditor from "./components/YardEditor.jsx";
 import YardHome from "./components/YardHome.jsx";
+import StageDurationPage from "./components/StageDurationPage.jsx";
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -97,6 +98,9 @@ export default function App() {
     return <main className="page-shell"><p className="loading-message" role="status">Checking your sign-in…</p></main>;
   }
   if (!session) return <SignIn />;
+  if (new URLSearchParams(window.location.search).get("view") === "stage-durations") {
+    return <StageDurationPage />;
+  }
   if (activeYard) {
     return (
       <YardEditor

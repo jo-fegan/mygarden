@@ -46,17 +46,28 @@ h1, .auth-copy h1 { font-family: var(--serif); font-size: clamp(32px, 5vw, 48px)
 .yard-card-content span, .yard-arrow { color: var(--muted); font-size: 13px; }
 .yard-arrow { font-size: 19px; }
 .yard-card-wrap { min-width: 0; }
-.yard-calendar { margin-top: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
-.yard-calendar h3 { margin: 0 0 12px; font-size: 15px; }
+.yard-carousel { width: 100%; margin-bottom: 35px; }
+.yard-carousel-controls { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+.yard-carousel-position { display: flex; align-items: center; gap: 12px; }
+.yard-carousel-position .eyebrow { margin: 0; white-space: nowrap; }
+.yard-carousel-dots, .yard-carousel-buttons { display: flex; align-items: center; gap: 5px; }
+.yard-carousel-dot { width: 10px; height: 10px; border: 0; border-radius: 50%; padding: 0; background: #cbd0c5; }
+.yard-carousel-dot.selected { background: var(--green); box-shadow: 0 0 0 3px var(--green-light); }
+.yard-carousel-buttons { gap: 3px; }
+.yard-card-row { display: flex; align-items: center; gap: 12px; }
+.yard-card-row .yard-card { flex: 1; }
+.yard-calendar { width: 100%; margin-top: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.calendar-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.yard-calendar h3 { margin: 0 0 12px; font-size: 17px; }
 .yard-calendar h4 { margin: 17px 0 8px; font-size: 13px; }
 .weather-location-form > label { display: block; margin: 0 0 5px; font-size: 12px; font-weight: 700; }
 .weather-location-form > div { display: flex; gap: 5px; }
 .weather-location-form input { min-width: 0; }
 .weather-location-form .quiet-note { margin-top: 5px; font-size: 10px; }
 .weather-attribution { margin: 8px 0 0; color: var(--muted); font-size: 11px; }
-.weather-calendar { display: grid; grid-template-columns: repeat(7, minmax(78px, 1fr)); gap: 4px; margin-top: 10px; overflow-x: auto; }
-.weather-day { display: grid; align-content: start; gap: 4px; min-height: 82px; border: 1px solid var(--line); border-radius: 7px; padding: 6px; background: #fbfaf6; font-size: 10px; }
-.weather-day strong { font-size: 10px; }
+.weather-calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; width: 100%; margin-top: 14px; }
+.weather-day { display: grid; align-content: start; gap: 6px; min-width: 0; min-height: 112px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: #fbfaf6; font-size: 11px; overflow-wrap: anywhere; }
+.weather-day strong { font-size: 11px; }
 .weather-day small { color: var(--green-dark); font-weight: 700; }
 .garden-event-list { display: grid; gap: 5px; max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none; }
 .garden-event-list li { display: flex; gap: 8px; align-items: baseline; font-size: 11px; }
@@ -106,6 +117,11 @@ input:focus, select:focus { border-color: var(--green); }
 .grid-panel { min-width: 0; padding: 17px; }
 .grid-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 16px; }
 .zone-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.map-layer-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.map-layer-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin-bottom: -1px; border: 0; border-bottom: 3px solid transparent; padding: 8px 11px; background: transparent; color: var(--muted); font-weight: 700; }
+.map-layer-tab > span { font-size: 17px; }
+.map-layer-tab.selected { border-bottom-color: var(--green); color: var(--green-dark); }
+.map-layer-tab:hover { background: #f1f3ed; }
 .zone-option { display: inline-flex; align-items: center; gap: 7px; border: 1px solid transparent; border-radius: 7px; padding: 7px 9px; color: #58635a; background: transparent; font-size: 12px; }
 .zone-option:hover { background: #f1f3ed; }
 .zone-option.selected { border-color: #bdc9b9; background: #edf2eb; color: var(--green-dark); font-weight: 700; }
@@ -149,6 +165,14 @@ input:focus, select:focus { border-color: var(--green); }
 .plant-panel > label, .selected-plant label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 700; }
 .plant-mode-button { width: 100%; min-height: 39px; border: 1px solid #bdc9b9; border-radius: 8px; padding: 8px 11px; background: #f5f7f2; color: var(--green-dark); font-weight: 700; }
 .plant-mode-button:hover:not(:disabled), .plant-mode-button.selected { background: var(--green-light); }
+.plant-layer-controls { display: grid; gap: 8px; max-width: 760px; }
+.plant-layer-controls > label { font-size: 12px; font-weight: 700; }
+.plant-icon-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; max-height: 136px; overflow: auto; }
+.plant-icon-option { display: flex; align-items: center; gap: 7px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: #fbfaf6; text-align: left; }
+.plant-icon-option > span { font-size: 20px; }
+.plant-icon-option small { overflow: hidden; color: #58635a; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.plant-icon-option.selected { border-color: #9bab97; background: var(--green-light); }
+.plant-icon-option.selected small { color: var(--green-dark); font-weight: 700; }
 .selected-plant { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .selected-plant p { margin: 0; font-weight: 700; }
 .remove-plant-button { margin-top: 12px; border: 0; padding: 5px 0; background: transparent; color: #963f32; font-size: 13px; font-weight: 700; }
@@ -159,6 +183,14 @@ input:focus, select:focus { border-color: var(--green); }
 .plant-pane-tabs { display: flex; gap: 5px; margin: 12px 0; border-bottom: 1px solid var(--line); }
 .plant-pane-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 7px 5px; background: transparent; color: var(--muted); font-size: 12px; }
 .plant-pane-tabs button.selected { border-bottom-color: var(--green); color: var(--green-dark); font-weight: 700; }
+.editor-panel-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: -4px -4px 18px; padding: 4px; border-radius: 10px; background: #f0f1eb; }
+.editor-panel-tabs button { min-height: 37px; border: 0; border-radius: 7px; padding: 7px 5px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; }
+.editor-panel-tabs button.selected { background: var(--paper); color: var(--green-dark); box-shadow: 0 1px 3px rgba(37,58,42,.12); }
+.bed-management-panel .panel-title-row { margin-bottom: 14px; }
+.forecast-panel h2 { margin: 0 0 9px; font-family: var(--serif); font-size: 25px; font-weight: 400; }
+.forecast-panel h3 { margin: 16px 0 10px; font-size: 16px; }
+.duration-page-link { display: inline-block; margin: 0 0 10px; padding-left: 0; }
+.forecast-harvest-source { padding: 9px; border-radius: 8px; background: #edf2eb; font-size: 11px; line-height: 1.5; }
 .crop-profile { margin-top: 14px; padding: 12px; border-radius: 9px; background: #f7f7f1; }
 .crop-profile h4, .stage-duration-page h4, .timeline-table h4, .recommendations h4 { margin: 0 0 10px; font-size: 14px; }
 .crop-profile dl { display: grid; gap: 8px; margin: 0; }
@@ -182,10 +214,29 @@ input:focus, select:focus { border-color: var(--green); }
 .timeline-row input { min-height: 34px; padding: 5px; font-size: 10px; }
 .timeline-delta { grid-column: 1 / -1; color: var(--green-dark); font-weight: 700; }
 .date-display { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
-.stage-duration-page ol { display: grid; gap: 8px; margin: 0; padding-left: 22px; }
-.stage-duration-page li { padding: 8px; border-radius: 7px; background: #f7f7f1; font-size: 11px; }
-.stage-duration-page li span, .stage-duration-page li strong, .stage-duration-page li small { display: block; margin-bottom: 4px; }
-.stage-duration-page li small { color: var(--muted); }
+.stage-guide-shell { max-width: 1440px; min-height: 100vh; }
+.stage-guide-intro { max-width: 800px; margin: 50px 0 30px; }
+.stage-guide-intro h1 { margin-bottom: 12px; }
+.stage-guide-intro > p:last-child { color: var(--muted); line-height: 1.6; }
+.stage-guide-layout { display: grid; grid-template-columns: minmax(300px, .8fr) minmax(0, 1.4fr); gap: 20px; align-items: start; }
+.stage-guide-catalogue, .stage-guide-detail { min-width: 0; border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: var(--paper); }
+.stage-guide-catalogue > label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 700; }
+.stage-plant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 8px; max-height: 65vh; margin-top: 12px; overflow: auto; }
+.stage-plant-card { display: grid; justify-items: center; align-content: start; gap: 7px; min-height: 95px; border: 1px solid var(--line); border-radius: 9px; padding: 10px 6px; background: #fbfaf6; color: inherit; text-align: center; }
+.stage-plant-card > span { font-size: 28px; }
+.stage-plant-card strong { font-size: 11px; line-height: 1.35; }
+.stage-plant-card.selected { border-color: #9bab97; background: var(--green-light); color: var(--green-dark); }
+.stage-guide-detail h2 { margin: 0 0 20px; font-family: var(--serif); font-size: 30px; font-weight: 400; }
+.stage-guide-detail h2 span { font-family: sans-serif; }
+.stage-guide-detail h3 { margin: 21px 0 11px; font-size: 16px; }
+.stage-transition-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stage-transition-list li { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; padding: 12px; border-radius: 9px; background: #f7f7f1; font-size: 13px; }
+.stage-transition-list li strong { text-align: right; }
+.stage-transition-list li small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.harvest-window-card { display: grid; gap: 6px; padding: 14px; border: 1px solid #c8d6c3; border-radius: 10px; background: #edf2eb; }
+.harvest-window-card span { font-size: 12px; font-weight: 700; }
+.harvest-window-card strong { font-size: 20px; color: var(--green-dark); }
+.harvest-window-card small { color: var(--muted); line-height: 1.4; }
 .yard-delete-panel { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .yard-delete-panel p { margin: 0 0 8px; color: #7d3326; font-size: 12px; line-height: 1.5; }
 .yard-delete-panel label { display: block; margin: 8px 0 4px; font-size: 11px; }
@@ -202,6 +253,9 @@ input:focus, select:focus { border-color: var(--green); }
   .grid-help { margin-top: 10px; }
   .bed-panel { padding: 15px; }
   .panel-title-row { margin-bottom: 12px; }
+  .weather-calendar { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .stage-guide-layout { grid-template-columns: 1fr; }
+  .stage-plant-grid { max-height: 330px; }
 }
 
 @media (max-width: 520px) {
@@ -212,6 +266,14 @@ input:focus, select:focus { border-color: var(--green); }
   .auth-copy h1 { font-size: 36px; }
   .create-yard-form { flex-direction: column; }
   .yard-list { grid-template-columns: 1fr; }
+  .yard-carousel-controls, .yard-carousel-buttons { align-items: stretch; flex-wrap: wrap; }
+  .yard-carousel-controls { flex-direction: column; }
+  .yard-carousel-buttons { justify-content: space-between; }
+  .yard-card-row { align-items: stretch; flex-direction: column; }
+  .yard-card-row .primary-button { width: 100%; }
+  .yard-calendar { padding: 12px; }
+  .weather-calendar { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .weather-day { min-height: 95px; padding: 6px; font-size: 10px; }
   .editor-topbar { flex-wrap: wrap; }
   .editor-topbar .brand-lockup { font-size: 14px; }
   .editor-heading { order: 3; flex-basis: 100%; text-align: left; }
@@ -223,6 +285,11 @@ input:focus, select:focus { border-color: var(--green); }
   .garden-grid { gap: 2px; grid-template-columns: repeat(var(--columns), minmax(20px, 1fr)); }
   .garden-cell { min-width: 20px; border-radius: 2px; }
   .grid-scroll { margin: 0 -3px; }
+  .map-layer-tab { flex: 1; justify-content: center; gap: 4px; padding-inline: 5px; font-size: 11px; }
+  .map-layer-tab > span { font-size: 15px; }
+  .stage-guide-intro { margin: 38px 0 22px; }
+  .stage-guide-catalogue, .stage-guide-detail { padding: 14px; }
+  .stage-plant-grid { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); }
   .page-footer { margin-top: 32px; }
 }
 

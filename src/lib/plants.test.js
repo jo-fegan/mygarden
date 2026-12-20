@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildPlantStageEvents,
+  calculateHarvestWindow,
   calculateForecastDates,
   daysDelta,
+  daysDeltaFromWindow,
   formatGardenDate,
   getStageDuration,
   getSunSuitability,
@@ -68,6 +70,24 @@ test("stage duration review uses the same lifecycle for every crop", () => {
     { from: "fruiting", to: "harvest" },
     { from: "harvest", to: "dying" },
   ]);
+});
+
+test("pumpkin harvest guidance stays a sourced range instead of invented stage durations", () => {
+  const pumpkin = VEGETABLES.find((plant) => plant.id === "pumpkin");
+  assert.deepEqual(pumpkin.sowingToHarvest.value, { min: 4, max: 5, unit: "months" });
+  assert.match(pumpkin.sowingToHarvest.source.label, /Gardenate tropical/i);
+  assert.equal(pumpkin.stageDurationsWeeks["fruiting:harvest"].value, null);
+  assert.deepEqual(calculateHarvestWindow(pumpkin, "2026-01-31"), {
+    start: "2026-05-31",
+    end: "2026-06-30",
+  });
+  assert.deepEqual(calculateHarvestWindow(pumpkin, "2026-01-01", { seed: "2026-02-01" }), {
+    start: "2026-06-01",
+    end: "2026-07-01",
+  });
+  assert.equal(daysDeltaFromWindow("2026-05-31", "2026-06-30", "2026-05-20"), -11);
+  assert.equal(daysDeltaFromWindow("2026-05-31", "2026-06-30", "2026-06-15"), 0);
+  assert.equal(daysDeltaFromWindow("2026-05-31", "2026-06-30", "2026-07-03"), 3);
 });
 
 test("forecast dates use actual sowing as anchor and leave unsupported transitions blank", () => {

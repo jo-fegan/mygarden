@@ -53,7 +53,7 @@ npm run dev
 
 Open the local URL printed by Vite (normally `http://localhost:5173`) and allow it in Supabase's redirect URLs. To verify a production build locally, run `npm run build` and `npm run preview`.
 
-Run the focused garden grouping tests with `npm test`.
+Run the garden and crop-profile tests with `npm test`.
 
 If either Supabase value is missing, the app displays a configuration error rather than showing fake or sample data. Authentication, yard creation, and saving require a configured Supabase project with the SQL migration applied.
 
@@ -62,8 +62,10 @@ If either Supabase value is missing, the app displays a configuration error rath
 - React components, Supabase client, database calls, styles, and deployment configuration live in separate files.
 - The frontend only uses Supabase's publishable/anon key. RLS policies scope all user data to its yard owner.
 - Garden-bed cells are stored in a membership table and grouped by edge-adjacency. Saving the grid, per-square sunlight, bed metadata, and plantings is an atomic database function.
-- The optional sun map uses per-square full-sun, partial-sun, full-shade, and not-set levels. Plantings are limited to one crop per square and can be assigned a growth stage.
+- Yard editing separates the map into layout, sun, and plant layers; bed management, plant details, and forecast dates are separate editor tabs. The sun layer uses per-square full-sun, partial-sun, full-shade, and not-set levels. Plantings are limited to one crop per square and can be assigned a growth stage.
+- Yard plans use a full-width carousel with previous/next controls and a pause option. The stage-duration guide is a separate searchable page with crop icons.
 - The vegetable and fruit catalogue is searchable and links to [Gardenate](https://gardenate.com/) and [Rob Pyne's Tropical Gardening](https://robpyne.com.au/tropical-gardening/). Crop facts and stage durations not verified from source data are explicitly marked unavailable rather than guessed.
+- Pumpkin has a separate 4–5 month sowing-to-harvest window, as user-referenced from Gardenate's tropical guidance. It is not split into unsourced stage intervals and is labeled as not independently verified from this environment.
 - Removed plantings are archived for crop-rotation suggestions. Deleting a yard requires typing its name to confirm and permanently removes its contents.
 - The yard overview can request a 14-day forecast from Open-Meteo after you enter a town or city. That place is kept in the current browser only and is sent to Open-Meteo for geocoding and forecast retrieval; no location is sent to Supabase.
 - A service worker and web manifest make the site installable. Garden data still requires a network connection.
@@ -72,7 +74,7 @@ If either Supabase value is missing, the app displays a configuration error rath
 
 ## Known limitations
 
-- The tropical crop catalogue links to Gardenate and Rob Pyne, but facts and stage-duration intervals remain marked unavailable until they can be verified against those sources.
+- The tropical crop catalogue links to Gardenate and Rob Pyne. Plant facts and per-stage intervals remain marked unavailable until verified against those sources; the pumpkin harvest window is a user-referenced range, not an independently checked source entry.
 - Recommendation ranking can use recorded crop-family rotation history; sun, climate, seasonal, and companion suitability will remain explicitly unavailable until verified crop data is curated.
 - Grid dimensions and cell scale are not configurable yet.
 
