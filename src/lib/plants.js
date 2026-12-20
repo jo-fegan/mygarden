@@ -22,9 +22,13 @@ const SOURCES = [
   { label: "Gardenate tropical calendar", url: GARDENATE_URL },
   { label: "Rob Pyne's Tropical Gardening", url: TROPICAL_GARDENING_URL },
 ];
+const GARDENATE_PUMPKIN_SOURCE = {
+  label: "Gardenate tropical calendar (pumpkin harvest window)",
+  url: GARDENATE_URL,
+};
 const noSourceFact = { value: null, source: null, confidence: "Unavailable" };
 
-function crop(id, name, icon, family) {
+function crop(id, name, icon, family, sowingToHarvest = noSourceFact) {
   return {
     id,
     name,
@@ -35,6 +39,7 @@ function crop(id, name, icon, family) {
     season: noSourceFact,
     sun: noSourceFact,
     companions: noSourceFact,
+    sowingToHarvest,
     stageDurationsWeeks: Object.fromEntries(
       STAGE_TRANSITIONS.map(({ from, to }) => [`${from}:${to}`, noSourceFact]),
     ),
@@ -52,7 +57,11 @@ export const VEGETABLES = [
   crop("cucumber", "Cucumber", "🥒", "cucurbitaceae"),
   crop("cucamelon", "Cucamelon", "🍈", "cucurbitaceae"),
   crop("snake_bean", "Snake bean", "🫘", "fabaceae"),
-  crop("pumpkin", "Pumpkin", "🎃", "cucurbitaceae"),
+  crop("pumpkin", "Pumpkin", "🎃", "cucurbitaceae", {
+    value: { min: 4, max: 5, unit: "months" },
+    source: GARDENATE_PUMPKIN_SOURCE,
+    confidence: "User-referenced tropical source; not independently verified",
+  }),
   crop("watermelon", "Watermelon", "🍉", "cucurbitaceae"),
   crop("sweet_potato", "Sweet potato", "🍠", "convolvulaceae"),
   crop("sweet_corn", "Sweet corn", "🌽", "poaceae"),
@@ -164,6 +173,35 @@ export function calculateForecastDates(plant, forecastSownDate, actualDates = {}
     dates[to] = isoAddDays(anchor, elapsedDays);
   }
   return dates;
+}
+
+function addCalendarMonths(isoDate, months) {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  if (Number.isNaN(date.valueOf())) return null;
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return date.toISOString().slice(0, 10);
+}
+
+export function calculateHarvestWindow(plant, forecastSownDate, actualDates = {}) {
+  const duration = plant?.sowingToHarvest?.value;
+  const anchor = actualDates.seed || forecastSownDate;
+  if (!anchor || !Number.isInteger(duration?.min) || !Number.isInteger(duration?.max)) return null;
+  const start = addCalendarMonths(anchor, duration.min);
+  const end = addCalendarMonths(anchor, duration.max);
+  return start && end ? { start, end } : null;
+}
+
+export function daysDeltaFromWindow(start, end, actual) {
+  if (!start || !end || !actual) return null;
+  const before = daysDelta(start, actual);
+  if (before === null) return null;
+  if (before < 0) return before;
+  const after = daysDelta(end, actual);
+  return after > 0 ? after : 0;
 }
 
 export function formatGardenDate(value) {
