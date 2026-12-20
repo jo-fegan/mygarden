@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { missingSupabaseVariables } from "./config.js";
 import { supabase } from "./lib/supabase.js";
-import { createYard, listYards, loadYard, saveYardLayout } from "./lib/database.js";
+import { createYard, deleteYard, listYards, loadYard, loadYardOverview, renameYard, saveYardLayout } from "./lib/database.js";
 import ConfigError from "./components/ConfigError.jsx";
 import SignIn from "./components/SignIn.jsx";
 import YardEditor from "./components/YardEditor.jsx";
@@ -66,6 +66,19 @@ export default function App() {
     }
   }
 
+  async function handleRenameYard(yardId, name) {
+    const updated = await renameYard(yardId, name);
+    setYards((current) => current.map((yard) => yard.id === updated.id ? updated : yard));
+    setActiveYard(updated);
+    return updated;
+  }
+
+  async function handleDeleteYard(yardId) {
+    await deleteYard(yardId);
+    setActiveYard(null);
+    await refreshYards();
+  }
+
   async function handleSignOut() {
     const { error } = await supabase.auth.signOut();
     if (error) setYardError(error.message);
@@ -91,6 +104,8 @@ export default function App() {
         onBack={() => { setActiveYard(null); refreshYards(); }}
         onLoad={loadYard}
         onSave={saveYardLayout}
+        onRename={handleRenameYard}
+        onDelete={handleDeleteYard}
       />
     );
   }
@@ -101,6 +116,7 @@ export default function App() {
       error={yardError}
       onCreate={handleCreateYard}
       onOpen={setActiveYard}
+      onLoadOverview={loadYardOverview}
       onSignOut={handleSignOut}
     />
   );

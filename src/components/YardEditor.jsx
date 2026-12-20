@@ -1,15 +1,48 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getVisiblePlantings, makeEmptyCells, PLANT_STAGES, positionKey, rebuildBeds, SUN_LEVELS, ZONES } from "../lib/garden.js";
-import { GARDENATE_URL, TROPICAL_GARDENING_URL, VEGETABLES } from "../lib/plants.js";
+import {
+  calculateForecastDates,
+  daysDelta,
+  formatGardenDate,
+  getStageDuration,
+  getSunSuitability,
+  GARDENATE_URL,
+  NOT_AVAILABLE,
+  recommendVegetables,
+  searchVegetables,
+  STAGE_TRANSITIONS,
+  TROPICAL_AUSTRALIA_CLIMATE,
+  TROPICAL_GARDENING_URL,
+  VEGETABLES,
+} from "../lib/plants.js";
 
 const ZONE_LABELS = Object.fromEntries(ZONES.map(({ value, label }) => [value, label]));
 const SUN_LEVEL_BY_VALUE = Object.fromEntries(SUN_LEVELS.map((level) => [level.value, level]));
 const VEGETABLE_BY_ID = Object.fromEntries(VEGETABLES.map((vegetable) => [vegetable.id, vegetable]));
 
-export default function YardEditor({ yard, onBack, onLoad, onSave }) {
+function ProfileFact({ label, fact }) {
+  const value = Array.isArray(fact.value) ? fact.value.join(", ") : fact.value;
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        {value || NOT_AVAILABLE}
+        <small>
+          Source: {fact.source
+            ? <a href={fact.source.url} target="_blank" rel="noreferrer">{fact.source.label}</a>
+            : "not verified"}
+          {" · "}Confidence: {fact.confidence}
+        </small>
+      </dd>
+    </div>
+  );
+}
+
+export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onDelete }) {
   const [cells, setCells] = useState([]);
   const [beds, setBeds] = useState([]);
   const [plantings, setPlantings] = useState([]);
+  const [plantingHistory, setPlantingHistory] = useState([]);
   const [selectedZone, setSelectedZone] = useState("garden_bed");
   const [selectedSunLevel, setSelectedSunLevel] = useState("full_sun");
   const [showSunMap, setShowSunMap] = useState(false);
@@ -18,6 +51,12 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
   const [selectedVegetableId, setSelectedVegetableId] = useState(VEGETABLES[0].id);
   const [selectedPlantStage, setSelectedPlantStage] = useState(PLANT_STAGES[0].value);
   const [plantingMode, setPlantingMode] = useState(false);
+  const [plantSearch, setPlantSearch] = useState("");
+  const [plantPane, setPlantPane] = useState("information");
+  const [editingYardName, setEditingYardName] = useState(false);
+  const [yardNameDraft, setYardNameDraft] = useState(yard.name);
+  const [confirmDeleteYard, setConfirmDeleteYard] = useState(false);
+  const [deleteYardName, setDeleteYardName] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -52,12 +91,42 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
       (position) => position.row_index === plant.row_index && position.column_index === plant.column_index,
     ))
     : [];
+  const selectedVegetable = VEGETABLE_BY_ID[selectedPlant?.vegetable_id || selectedVegetableId] || VEGETABLES[0];
+  const filteredVegetables = searchVegetables(plantSearch);
+  const bedCropHistory = selectedBed
+    ? plantingHistory.filter((plant) => selectedBed.cells.some(
+      (position) => position.row_index === plant.row_index && position.column_index === plant.column_index,
+    ))
+    : [];
+  const bedSunValues = selectedBed
+    ? new Set(selectedBed.cells.map((position) =>
+      cellByPosition.get(positionKey(position.row_index, position.column_index))?.sun_level,
+    ).filter((level) => level && level !== "not_set"))
+    : new Set();
+  const recommendationSunLevel = bedSunValues.size === 1 ? [...bedSunValues][0] : null;
+  const recommendations = useMemo(
+    () => recommendVegetables([...plantsInSelectedBed, ...bedCropHistory], {
+      sunLevel: recommendationSunLevel,
+      climate: TROPICAL_AUSTRALIA_CLIMATE,
+    }),
+    [plantsInSelectedBed, bedCropHistory, recommendationSunLevel],
+  );
+  const selectedPlantCell = selectedPlant
+    ? cellByPosition.get(positionKey(selectedPlant.row_index, selectedPlant.column_index))
+    : null;
+  const forecastDates = selectedPlant
+    ? calculateForecastDates(
+      selectedVegetable,
+      selectedPlant.forecast_sown_date,
+      selectedPlant.actual_dates,
+    )
+    : {};
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
-    onLoad(yard.id).then(({ cells: savedCells, beds: savedBeds, plantings: savedPlantings }) => {
+    onLoad(yard.id).then(({ cells: savedCells, beds: savedBeds, plantings: savedPlantings, plantingHistory: savedHistory }) => {
       if (!active) return;
       const positions = new Map(savedCells.map((cell) => [positionKey(cell.row_index, cell.column_index), cell]));
       const completeCells = makeEmptyCells(yard.grid_rows, yard.grid_columns).map((cell) => ({
@@ -68,6 +137,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
       setCells(completeCells);
       setBeds(groups);
       setPlantings(savedPlantings);
+      setPlantingHistory(savedHistory || []);
       setSelectedBedId(groups[0]?.id || "");
       setSelectedPlantId("");
       setPlantingMode(false);
@@ -105,6 +175,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
 
   function paintSun(row, column) {
     const key = positionKey(row, column);
+    if (cellByPosition.get(key)?.zone_type !== "garden_bed") return;
     if (cellByPosition.get(key)?.sun_level === selectedSunLevel) return;
     setCells((current) => current.map((cell) =>
       cell.row_index === row && cell.column_index === column
@@ -133,6 +204,49 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
     setSavedMessage("");
   }
 
+  function changePlant(field, value) {
+    if (!selectedPlant) return;
+    setPlantings((current) => current.map((plant) =>
+      plant.id === selectedPlant.id ? { ...plant, [field]: value } : plant,
+    ));
+    setDirty(true);
+    setSavedMessage("");
+  }
+
+  function changeActualDate(stage, value) {
+    if (!selectedPlant) return;
+    setPlantings((current) => current.map((plant) =>
+      plant.id === selectedPlant.id
+        ? { ...plant, actual_dates: { ...plant.actual_dates, [stage]: value || null } }
+        : plant,
+    ));
+    setDirty(true);
+    setSavedMessage("");
+  }
+
+  async function saveYardName(event) {
+    event.preventDefault();
+    const name = yardNameDraft.trim();
+    if (!name || name.length > 80) return;
+    setError("");
+    try {
+      await onRename(yard.id, name);
+      setEditingYardName(false);
+    } catch (renameError) {
+      setError(renameError.message || "Could not rename this yard.");
+    }
+  }
+
+  async function deleteYard() {
+    if (deleteYardName.trim() !== yard.name) return;
+    setError("");
+    try {
+      await onDelete(yard.id);
+    } catch (deleteError) {
+      setError(deleteError.message || "Could not delete this yard.");
+    }
+  }
+
   function removePlant() {
     if (!selectedPlant) return;
     setPlantings((current) => current.filter((plant) => plant.id !== selectedPlant.id));
@@ -159,6 +273,10 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
         column_index: column,
         vegetable_id: selectedVegetableId,
         stage: selectedPlantStage,
+        note: "",
+        forecast_sown_date: null,
+        actual_dates: {},
+        sun_level_at_planting: cellByPosition.get(key)?.sun_level || "not_set",
       };
       setPlantings((current) => [...current, plant]);
       setSelectedPlantId(plant.id);
@@ -191,7 +309,18 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
         <button className="back-button" onClick={onBack}><span aria-hidden="true">←</span> All yards</button>
         <div className="editor-heading">
           <p className="eyebrow">YOUR GARDEN PLAN</p>
-          <h1>{yard.name}</h1>
+          {editingYardName ? (
+            <form className="yard-rename-form" onSubmit={saveYardName}>
+              <label className="visually-hidden" htmlFor="yard-title-edit">Yard name</label>
+              <input id="yard-title-edit" value={yardNameDraft} maxLength={80} onChange={(event) => setYardNameDraft(event.target.value)} autoFocus />
+              <button type="submit" className="text-button">Save</button>
+              <button type="button" className="text-button" onClick={() => { setEditingYardName(false); setYardNameDraft(yard.name); }}>Cancel</button>
+            </form>
+          ) : (
+            <button type="button" className="yard-title-button" onClick={() => { setYardNameDraft(yard.name); setEditingYardName(true); }}>
+              <h1>{yard.name}</h1><span aria-hidden="true">✎</span>
+            </button>
+          )}
         </div>
         <button className="primary-button save-button" onClick={save} disabled={loading || saving || !dirty}>
           {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
@@ -205,7 +334,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
                 type="button"
                 className={`zone-option sun-map-toggle ${showSunMap ? "selected" : ""}`}
                 aria-pressed={showSunMap}
-                onClick={() => { setShowSunMap((current) => !current); setPlantingMode(false); }}
+                onClick={() => { setShowSunMap((current) => !current); setPlantingMode(false); setSelectedZone("garden_bed"); }}
               >
                 {showSunMap ? "Hide sun map" : "Show sun map"}
               </button>
@@ -243,7 +372,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
             </div>
             <p className="grid-help">
               {showSunMap
-                ? "Choose a sun level, then tap or drag over the grid to paint the sun map."
+                ? "Choose a sun level, then tap or drag over garden-bed squares. Other zones are unchanged."
                 : plantingMode
                   ? "Tap an empty garden-bed square to plant the selected vegetable."
                   : "Select a zone, then tap or drag over the grid to paint."}
@@ -306,7 +435,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
                         </svg>
                       )}
                       {plant && <span className="plant-icon" aria-hidden="true">{VEGETABLE_BY_ID[plant.vegetable_id]?.icon || "🌱"}</span>}
-                      {showSunMap && <span className={`sun-cell-icon sun-${cell.sun_level}`} aria-hidden="true">{sunLevel?.icon || "?"}</span>}
+                      {showSunMap && cell.zone_type === "garden_bed" && <span className={`sun-cell-icon sun-${cell.sun_level}`} aria-hidden="true">{sunLevel?.icon || "?"}</span>}
                     </button>
                   );
                 })}
@@ -340,47 +469,156 @@ export default function YardEditor({ yard, onBack, onLoad, onSave }) {
           )}
           <section className="plant-panel" aria-label="Vegetable plantings">
             <div className="plant-panel-heading">
-              <h3>Plants{selectedBed ? ` in ${selectedBed.name}` : ""}</h3>
+              <h3>{selectedPlant ? "Plant details" : `Plants${selectedBed ? ` in ${selectedBed.name}` : ""}`}</h3>
               <span className="plant-count">{plantsInSelectedBed.length}</span>
+            </div>
+            <div className="plant-pane-tabs" role="tablist" aria-label="Plant information pages">
+              <button type="button" role="tab" aria-selected={plantPane === "information"} className={plantPane === "information" ? "selected" : ""} onClick={() => setPlantPane("information")}>Information</button>
+              <button type="button" role="tab" aria-selected={plantPane === "durations"} className={plantPane === "durations" ? "selected" : ""} onClick={() => setPlantPane("durations")}>Stage durations</button>
             </div>
             {selectedBed && (
               <>
-                <button
-                  type="button"
-                  className={`plant-mode-button ${plantingMode ? "selected" : ""}`}
-                  aria-pressed={plantingMode}
-                  onClick={() => { setPlantingMode((current) => !current); setSelectedPlantId(""); }}
-                  disabled={showSunMap}
-                >
-                  {plantingMode ? "Done planting" : "Plant on grid"}
-                </button>
-                <label htmlFor="vegetable-select">Vegetable</label>
-                <select id="vegetable-select" value={selectedVegetableId} onChange={(event) => setSelectedVegetableId(event.target.value)} disabled={showSunMap}>
-                  {VEGETABLES.map((vegetable) => (
-                    <option value={vegetable.id} key={vegetable.id}>{vegetable.icon} {vegetable.name}</option>
-                  ))}
-                </select>
-                <label htmlFor="plant-stage">Stage when planting</label>
-                <select id="plant-stage" value={selectedPlantStage} onChange={(event) => setSelectedPlantStage(event.target.value)} disabled={showSunMap}>
-                  {PLANT_STAGES.map((stage) => <option value={stage.value} key={stage.value}>{stage.label}</option>)}
-                </select>
-                {selectedPlant && (
-                  <div className="selected-plant">
-                    <p><span aria-hidden="true">{VEGETABLE_BY_ID[selectedPlant.vegetable_id]?.icon}</span> {VEGETABLE_BY_ID[selectedPlant.vegetable_id]?.name}</p>
-                    <label htmlFor="existing-plant-stage">Growth stage</label>
-                    <select id="existing-plant-stage" value={selectedPlant.stage} onChange={(event) => changePlantStage(event.target.value)}>
-                      {PLANT_STAGES.map((stage) => <option value={stage.value} key={stage.value}>{stage.label}</option>)}
+                {plantPane === "information" ? (
+                  <>
+                    <label htmlFor="plant-search">Search fruit and vegetables</label>
+                    <input id="plant-search" type="search" value={plantSearch} onChange={(event) => setPlantSearch(event.target.value)} placeholder="e.g. pumpkin, lime" />
+                    <label htmlFor="vegetable-select">Selected plant</label>
+                    <select id="vegetable-select" value={selectedPlant?.vegetable_id || selectedVegetableId} onChange={(event) => { setSelectedVegetableId(event.target.value); setSelectedPlantId(""); }} disabled={showSunMap}>
+                      {filteredVegetables.map((vegetable) => (
+                        <option value={vegetable.id} key={vegetable.id}>{vegetable.icon} {vegetable.name}</option>
+                      ))}
                     </select>
-                    <button type="button" className="remove-plant-button" onClick={removePlant}>Remove plant</button>
+                    {!filteredVegetables.length && <p className="panel-empty">No crops match that search.</p>}
+                    <div className="crop-profile" aria-live="polite">
+                      <h4><span aria-hidden="true">{selectedVegetable.icon}</span> {selectedVegetable.name}</h4>
+                      <dl>
+                        <ProfileFact label="Description" fact={selectedVegetable.description} />
+                        <ProfileFact label={`Climate (${TROPICAL_AUSTRALIA_CLIMATE})`} fact={selectedVegetable.climate} />
+                        <ProfileFact label="Season" fact={selectedVegetable.season} />
+                        <ProfileFact label="Sun preference" fact={selectedVegetable.sun} />
+                        <ProfileFact label="Companions" fact={selectedVegetable.companions} />
+                      </dl>
+                      {selectedPlant && (
+                        <p className={`sun-suitability ${selectedVegetable.sun.value && selectedPlantCell?.sun_level !== "not_set" && !selectedVegetable.sun.value.includes(selectedPlantCell?.sun_level) ? "sun-warning" : ""}`}>
+                          <strong>Square sun:</strong> {getSunSuitability(selectedVegetable, selectedPlantCell?.sun_level)}
+                        </p>
+                      )}
+                      <div className="plant-source-links">
+                        Sources: {selectedVegetable.sources.map((source) => (
+                          <a href={source.url} target="_blank" rel="noreferrer" key={source.url}>{source.label}</a>
+                        ))}
+                      </div>
+                    </div>
+                    {selectedPlant ? (
+                      <div className="selected-plant">
+                        <label htmlFor="existing-plant-stage">Current stage</label>
+                        <select id="existing-plant-stage" value={selectedPlant.stage} onChange={(event) => changePlantStage(event.target.value)}>
+                          {PLANT_STAGES.map((stage) => <option value={stage.value} key={stage.value}>{stage.label}</option>)}
+                        </select>
+                        <label htmlFor="plant-note">Notes for this plant</label>
+                        <textarea id="plant-note" rows="3" maxLength="300" value={selectedPlant.note || ""} onChange={(event) => changePlant("note", event.target.value)} placeholder="Short description or observation" />
+                        <label htmlFor="forecast-sown-date">Planned sowing date</label>
+                        <input id="forecast-sown-date" type="date" value={selectedPlant.forecast_sown_date || ""} onChange={(event) => changePlant("forecast_sown_date", event.target.value || null)} />
+                        <p className="date-display">Planned: {selectedPlant.forecast_sown_date ? formatGardenDate(selectedPlant.forecast_sown_date) : "Not entered"}</p>
+                        <div className="timeline-table">
+                          <h4>Forecast vs actual milestones</h4>
+                          {PLANT_STAGES.map((stage) => {
+                            const forecast = forecastDates[stage.value];
+                            const actual = selectedPlant.actual_dates?.[stage.value] || "";
+                            const delta = daysDelta(forecast, actual);
+                            return (
+                              <div className="timeline-row" key={stage.value}>
+                                <strong>{stage.label}</strong>
+                                <span>Forecast: {formatGardenDate(forecast)}</span>
+                                <label htmlFor={`actual-${stage.value}`}>Actual</label>
+                                <div>
+                                  <input id={`actual-${stage.value}`} type="date" value={actual} onChange={(event) => changeActualDate(stage.value, event.target.value)} />
+                                  <small className="date-display">{actual ? formatGardenDate(actual) : "Not entered"}</small>
+                                </div>
+                                <span className="timeline-delta">{delta === null ? "Δ: —" : `Δ: ${delta > 0 ? "+" : ""}${delta} days`}</span>
+                              </div>
+                            );
+                          })}
+                          <p className="quiet-note">Forecasts are not available where the referenced crop sources do not provide stage durations. Forecasts use actual sowing as their anchor when available.</p>
+                        </div>
+                        <button type="button" className="remove-plant-button" onClick={removePlant}>Remove plant</button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className={`plant-mode-button ${plantingMode ? "selected" : ""}`}
+                          aria-pressed={plantingMode}
+                          onClick={() => { setPlantingMode((current) => !current); setSelectedPlantId(""); }}
+                          disabled={showSunMap}
+                        >
+                          {plantingMode ? "Done planting" : "Plant selected on grid"}
+                        </button>
+                        <label htmlFor="plant-stage">Stage when planting</label>
+                        <select id="plant-stage" value={selectedPlantStage} onChange={(event) => setSelectedPlantStage(event.target.value)} disabled={showSunMap}>
+                          {PLANT_STAGES.map((stage) => <option value={stage.value} key={stage.value}>{stage.label}</option>)}
+                        </select>
+                        {!plantsInSelectedBed.length && (
+                          <div className="recommendations">
+                            <h4>Suggestions for this bed</h4>
+                            <p className="quiet-note">Ranked with available bed-history data. Climate, season, sun requirements and companion facts are not verified here, so no suitability is assumed.</p>
+                            {recommendations.slice(0, 5).map(({ plant, reasons }) => (
+                              <article className="recommendation-card" key={plant.id}>
+                                <strong>{plant.icon} {plant.name}</strong>
+                                <ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+                                <div className="recommendation-sources">
+                                  {plant.sources.map((source) => <a href={source.url} target="_blank" rel="noreferrer" key={source.url}>{source.label}</a>)}
+                                </div>
+                                <button type="button" className="text-button" onClick={() => { setSelectedVegetableId(plant.id); setPlantingMode(true); }}>Select to plant</button>
+                              </article>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <div className="stage-duration-page">
+                    <label htmlFor="duration-crop">Crop</label>
+                    <select id="duration-crop" value={selectedVegetableId} onChange={(event) => setSelectedVegetableId(event.target.value)}>
+                      {VEGETABLES.map((plant) => <option value={plant.id} key={plant.id}>{plant.name}</option>)}
+                    </select>
+                    <h4>{selectedVegetable.name}: stage durations</h4>
+                    <ol>
+                      {STAGE_TRANSITIONS.map(({ from, to }) => {
+                        const duration = getStageDuration(selectedVegetable, from, to);
+                        return (
+                          <li key={`${from}-${to}`}>
+                            <span>{PLANT_STAGES.find((stage) => stage.value === from)?.label} → {PLANT_STAGES.find((stage) => stage.value === to)?.label}</span>
+                            <strong>{duration.value === null ? NOT_AVAILABLE : `${duration.value} weeks`}</strong>
+                            <small>Source: {duration.source || "not verified"} · Confidence: {duration.confidence}</small>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <p className="quiet-note">All crops use the same stage sequence. Unsupported durations are shown as unavailable rather than inferred.</p>
+                    <p className="plant-source-links">
+                      Sources: <a href={GARDENATE_URL} target="_blank" rel="noreferrer">Gardenate tropical calendar</a> ·{" "}
+                      <a href={TROPICAL_GARDENING_URL} target="_blank" rel="noreferrer">Rob Pyne's Tropical Gardening</a>
+                    </p>
                   </div>
                 )}
               </>
             )}
-            <p className="quiet-note">One vegetable can be planted per bed square. Plantings outside beds are hidden and reappear if the square becomes a bed again.</p>
-            <p className="plant-source-links">
-              Growing guidance: <a href={GARDENATE_URL} target="_blank" rel="noreferrer">Gardenate</a> ·{" "}
-              <a href={TROPICAL_GARDENING_URL} target="_blank" rel="noreferrer">Tropical Gardening</a>
-            </p>
+            <p className="quiet-note">One plant per garden-bed square. Plantings outside beds remain stored and reappear if their square returns to a bed.</p>
+          </section>
+          <section className="yard-delete-panel">
+            {!confirmDeleteYard ? (
+              <button type="button" className="remove-plant-button" onClick={() => setConfirmDeleteYard(true)}>Delete this yard…</button>
+            ) : (
+              <div>
+                <p><strong>Permanently delete {yard.name}?</strong> Its beds, map, plantings, and archived plant history will be removed.</p>
+                <label htmlFor="confirm-yard-name">Type “{yard.name}” to confirm</label>
+                <input id="confirm-yard-name" value={deleteYardName} onChange={(event) => setDeleteYardName(event.target.value)} />
+                <button type="button" className="remove-plant-button" disabled={deleteYardName.trim() !== yard.name} onClick={deleteYard}>Delete yard permanently</button>
+                <button type="button" className="text-button" onClick={() => { setConfirmDeleteYard(false); setDeleteYardName(""); }}>Cancel</button>
+              </div>
+            )}
           </section>
         </aside>
       </div>

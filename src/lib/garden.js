@@ -9,15 +9,16 @@ export const ZONES = [
 export const SUN_LEVELS = [
   { value: "full_sun", label: "Full sun", icon: "☀" },
   { value: "partial_sun", label: "Partial sun", icon: "◐" },
-  { value: "no_sun", label: "No sun", icon: "○" },
+  { value: "full_shade", label: "Full shade", icon: "○" },
   { value: "not_set", label: "Not set", icon: "?" },
 ];
 
 export const PLANT_STAGES = [
-  { value: "seed", label: "Seed" },
+  { value: "seed", label: "Sown" },
   { value: "seedling", label: "Seedling" },
   { value: "flowering", label: "Flowering" },
   { value: "fruiting", label: "Fruiting" },
+  { value: "harvest", label: "Harvest" },
   { value: "dying", label: "Dying" },
 ];
 
