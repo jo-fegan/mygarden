@@ -9,7 +9,7 @@ You can configure the app entirely in GitHub and the Supabase web dashboard; no 
 ### 1. Create and configure Supabase
 
 1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard) and save its database password somewhere secure.
-2. In the project, open **SQL Editor** and run the migrations in order: first [`supabase/migrations/202612190001_initial_garden_planner.sql`](supabase/migrations/202612190001_initial_garden_planner.sql), then [`supabase/migrations/202612190002_sun_and_plantings.sql`](supabase/migrations/202612190002_sun_and_plantings.sql). Each migration creates or updates the tables, indexes, access policies, and save function.
+2. In the project, open **SQL Editor** and run the migrations in order: [`supabase/migrations/202612190001_initial_garden_planner.sql`](supabase/migrations/202612190001_initial_garden_planner.sql), [`supabase/migrations/202612190002_sun_and_plantings.sql`](supabase/migrations/202612190002_sun_and_plantings.sql), then [`supabase/migrations/202612190003_plant_profiles_and_timeline.sql`](supabase/migrations/202612190003_plant_profiles_and_timeline.sql). The third migration adds planting notes, milestone dates, and archived planting history while preserving existing yards, beds, plants, and sun settings.
 3. Open **Project Settings → API**. Copy the **Project URL** and the **publishable key** (or legacy `anon` key). Do not use a `service_role` or secret key in this app.
 4. Open **Authentication → URL Configuration**. Set the Site URL to your deployed site URL, for example `https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/`. Add these redirect URLs (replace the placeholders):
    - `http://localhost:5173/**` (optional local development)
@@ -62,19 +62,19 @@ If either Supabase value is missing, the app displays a configuration error rath
 - React components, Supabase client, database calls, styles, and deployment configuration live in separate files.
 - The frontend only uses Supabase's publishable/anon key. RLS policies scope all user data to its yard owner.
 - Garden-bed cells are stored in a membership table and grouped by edge-adjacency. Saving the grid, per-square sunlight, bed metadata, and plantings is an atomic database function.
-- The optional sun map uses per-square full, partial, no-sun, and not-set levels. Plantings are limited to one vegetable per square and can be assigned a growth stage.
-- The vegetable menu is a small tropical-garden starter catalogue with independently selected names and icons. For growing guidance, it links to [Gardenate](https://gardenate.com/) and [Rob Pyne's Tropical Gardening](https://robpyne.com.au/tropical-gardening/); the app does not reproduce their articles or datasets.
+- The optional sun map uses per-square full-sun, partial-sun, full-shade, and not-set levels. Plantings are limited to one crop per square and can be assigned a growth stage.
+- The vegetable and fruit catalogue is searchable and links to [Gardenate](https://gardenate.com/) and [Rob Pyne's Tropical Gardening](https://robpyne.com.au/tropical-gardening/). Crop facts and stage durations not verified from source data are explicitly marked unavailable rather than guessed.
+- Removed plantings are archived for crop-rotation suggestions. Deleting a yard requires typing its name to confirm and permanently removes its contents.
+- The yard overview can request a 14-day forecast from Open-Meteo after you enter a town or city. That place is kept in the current browser only and is sent to Open-Meteo for geocoding and forecast retrieval; no location is sent to Supabase.
 - A service worker and web manifest make the site installable. Garden data still requires a network connection.
-- Weather provider boundary is in `src/lib/weather.js`. It currently makes no requests; Open-Meteo is the planned provider.
-- The app does not collect or persist geographic coordinates. For a future forecast feature, request browser location permission only when the user asks for a forecast, keep coordinates in memory, and send them over HTTPS in a POST request to a server-side function. The function can forward the request to the weather provider without writing coordinates to the database or logs; use `Cache-Control: no-store` and do not include coordinates in URLs. The weather provider will still receive the coordinates, so disclose that to users and choose a provider whose data practices are acceptable.
+- Weather forecasts use Open-Meteo only after the user enters a town or city in a yard overview.
+- The weather feature does not request device location or send location to Supabase. After the user enters a town or city and requests a forecast, the browser sends that place to Open-Meteo's geocoding service and uses the returned coordinates to request weather. The place is saved in browser local storage for that yard; Open-Meteo receives the place and coordinates.
 
-## Known limitations / next features
+## Known limitations
 
-- Forecast and actual sowing, flowering, fruiting, and harvest dates.
-- Dated garden notes.
-- Climate-suitable planting suggestions and crop rotation advice.
-- On-demand weather forecasts using Open-Meteo.
-- Grid dimensions, cell scale, and yard deletion/editing are not configurable yet.
+- The tropical crop catalogue links to Gardenate and Rob Pyne, but facts and stage-duration intervals remain marked unavailable until they can be verified against those sources.
+- Recommendation ranking can use recorded crop-family rotation history; sun, climate, seasonal, and companion suitability will remain explicitly unavailable until verified crop data is curated.
+- Grid dimensions and cell scale are not configurable yet.
 
 Future gardening advice may refer to [Gardenate](https://gardenate.com/) and [Rob Pyne's Tropical Gardening](https://robpyne.com.au/tropical-gardening/). This app links to those references; it does not copy their articles or scrape them.
 
