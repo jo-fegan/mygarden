@@ -85,7 +85,7 @@ export default function StageDurationPage() {
           <p className="quiet-note">Every crop uses the same lifecycle for comparison. The separate harvest window is not divided into unsupported stage durations.</p>
           <div className="plant-source-links">
             <span>Allowed tropical references:</span>
-            <a href={GARDENATE_URL} target="_blank" rel="noreferrer">Gardenate tropical calendar</a>
+            <a href={GARDENATE_URL} target="_blank" rel="noreferrer">Gardenate</a>
             <a href={TROPICAL_GARDENING_URL} target="_blank" rel="noreferrer">Rob Pyne’s Tropical Gardening</a>
           </div>
         </section>
