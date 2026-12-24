@@ -48,8 +48,8 @@ function crop(id, name, icon, family, sowingToHarvest = noSourceFact) {
 }
 
 export const VEGETABLES = [
-  crop("tomato", "Big tomato (not cherry)", "🍅", "solanaceae"),
-  crop("cherry_tomato", "Cherry tomato", "🍅", "solanaceae"),
+  crop("tomato", "Big tomato", "🍅", "solanaceae"),
+  crop("cherry_tomato", "Cherry tomato", "🍒", "solanaceae"),
   crop("capsicum", "Capsicum", "🫑", "solanaceae"),
   crop("chilli", "Chilli", "🌶️", "solanaceae"),
   crop("eggplant", "Eggplant", "🍆", "solanaceae"),
@@ -68,8 +68,8 @@ export const VEGETABLES = [
   crop("kangkong", "Kangkong", "🥬", "convolvulaceae"),
   crop("amaranth", "Amaranth", "🥬", "amaranthaceae"),
   crop("onion", "Onion", "🧅", "amaryllidaceae"),
-  crop("lime", "Lime", "🍋", "rutaceae"),
-  crop("pawpaw", "Pawpaw", "🍈", "caricaceae"),
+  crop("lime", "Lime", "🍋‍🟩", "rutaceae"),
+  crop("pawpaw", "Pawpaw", "🐾", "caricaceae"),
   crop("passionfruit", "Passionfruit", "🟣", "passifloraceae"),
   crop("dragonfruit", "Dragonfruit", "🐉", "cactaceae"),
 ];
