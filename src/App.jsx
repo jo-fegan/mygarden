@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { missingSupabaseVariables } from "./config.js";
 import { supabase } from "./lib/supabase.js";
-import { createYard, deleteYard, listYards, loadYard, loadYardOverview, renameYard, saveYardLayout } from "./lib/database.js";
+import { createYard, deleteYard, listYards, loadGardenSettings, loadYard, loadYardOverview, renameYard, saveWeatherPlace, saveYardLayout } from "./lib/database.js";
 import ConfigError from "./components/ConfigError.jsx";
 import SignIn from "./components/SignIn.jsx";
 import YardEditor from "./components/YardEditor.jsx";
 import YardHome from "./components/YardHome.jsx";
 import StageDurationPage from "./components/StageDurationPage.jsx";
+import PlantProfilePage from "./components/PlantProfilePage.jsx";
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -15,6 +16,7 @@ export default function App() {
   const [yardsLoading, setYardsLoading] = useState(false);
   const [yardError, setYardError] = useState("");
   const [activeYard, setActiveYard] = useState(null);
+  const [weatherPlace, setWeatherPlace] = useState("");
   const authUserId = useRef(null);
 
   useEffect(() => {
@@ -53,6 +55,21 @@ export default function App() {
     if (session) refreshYards();
     else setYards([]);
   }, [session, refreshYards]);
+
+  useEffect(() => {
+    if (!session) {
+      setWeatherPlace("");
+      return;
+    }
+    loadGardenSettings().then(({ weather_place: place }) => setWeatherPlace(place)).catch((error) => {
+      setYardError(error.message || "Could not load garden settings.");
+    });
+  }, [session]);
+
+  async function handleSaveWeatherPlace(place) {
+    const savedPlace = await saveWeatherPlace(place);
+    setWeatherPlace(savedPlace);
+  }
 
   async function handleCreateYard(name) {
     setYardError("");
@@ -101,6 +118,9 @@ export default function App() {
   if (new URLSearchParams(window.location.search).get("view") === "stage-durations") {
     return <StageDurationPage />;
   }
+  if (new URLSearchParams(window.location.search).get("view") === "manual-populate") {
+    return <PlantProfilePage />;
+  }
   if (activeYard) {
     return (
       <YardEditor
@@ -110,6 +130,8 @@ export default function App() {
         onSave={saveYardLayout}
         onRename={handleRenameYard}
         onDelete={handleDeleteYard}
+        weatherPlace={weatherPlace}
+        onSaveWeatherPlace={handleSaveWeatherPlace}
       />
     );
   }
@@ -122,6 +144,8 @@ export default function App() {
       onOpen={setActiveYard}
       onLoadOverview={loadYardOverview}
       onSignOut={handleSignOut}
+      weatherPlace={weatherPlace}
+      onSaveWeatherPlace={handleSaveWeatherPlace}
     />
   );
 }

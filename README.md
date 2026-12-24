@@ -9,7 +9,7 @@ You can configure the app entirely in GitHub and the Supabase web dashboard; no 
 ### 1. Create and configure Supabase
 
 1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard) and save its database password somewhere secure.
-2. In the project, open **SQL Editor** and run the migrations in order: [`supabase/migrations/202612190001_initial_garden_planner.sql`](supabase/migrations/202612190001_initial_garden_planner.sql), [`supabase/migrations/202612190002_sun_and_plantings.sql`](supabase/migrations/202612190002_sun_and_plantings.sql), then [`supabase/migrations/202612190003_plant_profiles_and_timeline.sql`](supabase/migrations/202612190003_plant_profiles_and_timeline.sql). The third migration adds planting notes, milestone dates, and archived planting history while preserving existing yards, beds, plants, and sun settings.
+2. In the project, open **SQL Editor** and run the migrations in order: [`supabase/migrations/202612190001_initial_garden_planner.sql`](supabase/migrations/202612190001_initial_garden_planner.sql), [`supabase/migrations/202612190002_sun_and_plantings.sql`](supabase/migrations/202612190002_sun_and_plantings.sql), [`supabase/migrations/202612190003_plant_profiles_and_timeline.sql`](supabase/migrations/202612190003_plant_profiles_and_timeline.sql), then [`supabase/migrations/202612240001_garden_settings_and_removal_history.sql`](supabase/migrations/202612240001_garden_settings_and_removal_history.sql). The latest migration adds account-wide weather settings and private plant profile overrides; removing a planting no longer archives it.
 3. Open **Project Settings → API**. Copy the **Project URL** and the **publishable key** (or legacy `anon` key). Do not use a `service_role` or secret key in this app.
 4. Open **Authentication → URL Configuration**. Set the Site URL to your deployed site URL, for example `https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/`. Add these redirect URLs (replace the placeholders):
    - `http://localhost:5173/**` (optional local development)
@@ -62,20 +62,19 @@ If either Supabase value is missing, the app displays a configuration error rath
 - React components, Supabase client, database calls, styles, and deployment configuration live in separate files.
 - The frontend only uses Supabase's publishable/anon key. RLS policies scope all user data to its yard owner.
 - Garden-bed cells are stored in a membership table and grouped by edge-adjacency. Saving the grid, per-square sunlight, bed metadata, and plantings is an atomic database function.
-- Yard editing separates the map into layout, sun, and plant layers; bed management, plant details, and forecast dates are separate editor tabs. The sun layer uses per-square full-sun, partial-sun, full-shade, and not-set levels. Plantings are limited to one crop per square and can be assigned a growth stage.
+- Yard editing opens on the plant layer, with plan, plant, and pull modes; selected squares are highlighted. Yard layout and sun layers remain available, as do per-square sun settings, bed management, and stage dates.
 - Yard plans use a full-width carousel with previous/next controls and a pause option. The stage-duration guide is a separate searchable page with crop icons.
 - The vegetable and fruit catalogue is searchable and links to [Gardenate](https://gardenate.com/) and [Rob Pyne's Tropical Gardening](https://robpyne.com.au/tropical-gardening/). Crop facts and stage durations not verified from source data are explicitly marked unavailable rather than guessed.
 - Pumpkin has a separate 4–5 month sowing-to-harvest window, as user-referenced from Gardenate's tropical guidance. It is not split into unsourced stage intervals and is labeled as not independently verified from this environment.
-- Removed plantings are archived for crop-rotation suggestions. Deleting a yard requires typing its name to confirm and permanently removes its contents.
-- The yard overview can request a 14-day forecast from Open-Meteo after you enter a town or city. That place is kept in the current browser only and is sent to Open-Meteo for geocoding and forecast retrieval; no location is sent to Supabase.
+- Plant stage dates are summarized over a six-week window. Pulling a plant removes a mistaken plan without using its history in future recommendations.
+- The weather city is saved once in the signed-in garden account and shared across all yards. The 14-day forecast is requested from Open-Meteo; the city is sent to Open-Meteo for geocoding and forecast retrieval.
 - A service worker and web manifest make the site installable. Garden data still requires a network connection.
-- Weather forecasts use Open-Meteo only after the user enters a town or city in a yard overview.
-- The weather feature does not request device location or send location to Supabase. After the user enters a town or city and requests a forecast, the browser sends that place to Open-Meteo's geocoding service and uses the returned coordinates to request weather. The place is saved in browser local storage for that yard; Open-Meteo receives the place and coordinates.
+- Weather forecasts use Open-Meteo after the user enters a garden-wide town or city. The city is stored in Supabase under the signed-in account; no device location is requested.
 
 ## Known limitations
 
 - The tropical crop catalogue links to Gardenate and Rob Pyne. Plant facts and per-stage intervals remain marked unavailable until verified against those sources; the pumpkin harvest window is a user-referenced range, not an independently checked source entry.
-- Recommendation ranking can use recorded crop-family rotation history; sun, climate, seasonal, and companion suitability will remain explicitly unavailable until verified crop data is curated.
+- Recommendations use current garden plantings and the available crop profile data. Missing profile facts link to a page where the account owner can add information and sources.
 - Grid dimensions and cell scale are not configurable yet.
 
 Future gardening advice may refer to [Gardenate](https://gardenate.com/) and [Rob Pyne's Tropical Gardening](https://robpyne.com.au/tropical-gardening/). This app links to those references; it does not copy their articles or scrape them.

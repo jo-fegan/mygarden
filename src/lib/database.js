@@ -1,5 +1,45 @@
 import { supabase } from "./supabase.js";
 
+export async function loadGardenSettings() {
+  const { data, error } = await supabase
+    .from("garden_settings")
+    .select("weather_place")
+    .maybeSingle();
+
+  if (error) throw error;
+  return data || { weather_place: "" };
+}
+
+export async function saveWeatherPlace(place) {
+  const { data, error } = await supabase
+    .from("garden_settings")
+    .upsert({ weather_place: place.trim() }, { onConflict: "owner_id" })
+    .select("weather_place")
+    .single();
+
+  if (error) throw error;
+  return data.weather_place;
+}
+
+export async function loadPlantProfileOverride(vegetableId) {
+  const { data, error } = await supabase
+    .from("plant_profile_overrides")
+    .select("profile")
+    .eq("vegetable_id", vegetableId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data?.profile || {};
+}
+
+export async function savePlantProfileOverride(vegetableId, profile) {
+  const { error } = await supabase
+    .from("plant_profile_overrides")
+    .upsert({ vegetable_id: vegetableId, profile }, { onConflict: "owner_id,vegetable_id" });
+
+  if (error) throw error;
+}
+
 export async function listYards() {
   const { data, error } = await supabase
     .from("yards")

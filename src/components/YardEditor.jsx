@@ -6,13 +6,12 @@ import {
   daysDelta,
   daysDeltaFromWindow,
   formatGardenDate,
-  getSunSuitability,
-  NOT_AVAILABLE,
   recommendVegetables,
-  searchVegetables,
   TROPICAL_AUSTRALIA_CLIMATE,
   VEGETABLES,
 } from "../lib/plants.js";
+import { loadPlantProfileOverride } from "../lib/database.js";
+import WeatherLocationControl from "./WeatherLocationControl.jsx";
 
 const ZONE_LABELS = Object.fromEntries(ZONES.map(({ value, label }) => [value, label]));
 const SUN_LEVEL_BY_VALUE = Object.fromEntries(SUN_LEVELS.map((level) => [level.value, level]));
@@ -24,33 +23,31 @@ function ProfileFact({ label, fact }) {
     <div>
       <dt>{label}</dt>
       <dd>
-        {value || NOT_AVAILABLE}
-        <small>
-          Source: {fact.source
-            ? <a href={fact.source.url} target="_blank" rel="noreferrer">{fact.source.label}</a>
-            : "not verified"}
-          {" · "}Confidence: {fact.confidence}
-        </small>
+        {value || <a href={`${window.location.pathname}?view=manual-populate&plant=${fact.plantId}`} target="_blank" rel="noreferrer">Manual populate</a>}
+        {value && fact.source && <small>Source: <a href={fact.source.url} target="_blank" rel="noreferrer">{fact.source.label}</a></small>}
       </dd>
     </div>
   );
 }
 
-export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onDelete }) {
+export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onDelete, weatherPlace, onSaveWeatherPlace }) {
   const [cells, setCells] = useState([]);
   const [beds, setBeds] = useState([]);
   const [plantings, setPlantings] = useState([]);
-  const [plantingHistory, setPlantingHistory] = useState([]);
   const [selectedZone, setSelectedZone] = useState("garden_bed");
   const [selectedSunLevel, setSelectedSunLevel] = useState("full_sun");
-  const [mapLayer, setMapLayer] = useState("layout");
-  const [editorTab, setEditorTab] = useState("beds");
+  const [mapLayer, setMapLayer] = useState("plants");
+  const [editorTab, setEditorTab] = useState("plants");
   const [selectedBedId, setSelectedBedId] = useState("");
   const [selectedPlantId, setSelectedPlantId] = useState("");
+  const [selectedCellKey, setSelectedCellKey] = useState("");
   const [selectedVegetableId, setSelectedVegetableId] = useState(VEGETABLES[0].id);
   const [selectedPlantStage, setSelectedPlantStage] = useState(PLANT_STAGES[0].value);
-  const [plantingMode, setPlantingMode] = useState(false);
-  const [plantSearch, setPlantSearch] = useState("");
+  const [plantingMode, setPlantingMode] = useState("plan");
+  const [plantStageDate, setPlantStageDate] = useState("");
+  const [plantNoteDraft, setPlantNoteDraft] = useState("");
+  const [profileOverride, setProfileOverride] = useState({});
+  const [leavePrompt, setLeavePrompt] = useState(false);
   const [editingYardName, setEditingYardName] = useState(false);
   const [yardNameDraft, setYardNameDraft] = useState(yard.name);
   const [confirmDeleteYard, setConfirmDeleteYard] = useState(false);
@@ -61,7 +58,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
   const [error, setError] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
   const painting = useRef(false);
-  const selectedBed = beds.find((bed) => bed.id === selectedBedId) || beds[0];
+  const selectedBed = selectedBedId === "none" ? undefined : beds.find((bed) => bed.id === selectedBedId) || beds[0];
   const cellByPosition = useMemo(
     () => new Map(cells.map((cell) => [positionKey(cell.row_index, cell.column_index), cell])),
     [cells],
@@ -89,29 +86,33 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
       (position) => position.row_index === plant.row_index && position.column_index === plant.column_index,
     ))
     : [];
-  const selectedVegetable = VEGETABLE_BY_ID[selectedPlant?.vegetable_id || selectedVegetableId] || VEGETABLES[0];
-  const filteredVegetables = searchVegetables(plantSearch);
-  const bedCropHistory = selectedBed
-    ? plantingHistory.filter((plant) => selectedBed.cells.some(
-      (position) => position.row_index === plant.row_index && position.column_index === plant.column_index,
-    ))
-    : [];
+  const selectedVegetable = VEGETABLE_BY_ID[selectedVegetableId] || VEGETABLES[0];
+  const selectedCell = cellByPosition.get(selectedCellKey);
   const bedSunValues = selectedBed
     ? new Set(selectedBed.cells.map((position) =>
       cellByPosition.get(positionKey(position.row_index, position.column_index))?.sun_level,
     ).filter((level) => level && level !== "not_set"))
     : new Set();
-  const recommendationSunLevel = bedSunValues.size === 1 ? [...bedSunValues][0] : null;
+  const recommendationSunLevel = selectedCell?.sun_level && selectedCell.sun_level !== "not_set"
+    ? selectedCell.sun_level
+    : bedSunValues.size === 1 ? [...bedSunValues][0] : null;
   const recommendations = useMemo(
-    () => recommendVegetables([...plantsInSelectedBed, ...bedCropHistory], {
+    () => recommendVegetables(plantsInSelectedBed, {
       sunLevel: recommendationSunLevel,
       climate: TROPICAL_AUSTRALIA_CLIMATE,
     }),
-    [plantsInSelectedBed, bedCropHistory, recommendationSunLevel],
+    [plantsInSelectedBed, recommendationSunLevel],
   );
-  const selectedPlantCell = selectedPlant
-    ? cellByPosition.get(positionKey(selectedPlant.row_index, selectedPlant.column_index))
-    : null;
+  useEffect(() => {
+    let active = true;
+    setProfileOverride({});
+    loadPlantProfileOverride(selectedVegetable.id).then((profile) => {
+      if (active) setProfileOverride(profile);
+    }).catch((loadError) => {
+      if (active) setError(loadError.message || "Could not load this plant's saved information.");
+    });
+    return () => { active = false; };
+  }, [selectedVegetable.id]);
   const forecastDates = selectedPlant
     ? calculateForecastDates(
       selectedVegetable,
@@ -120,11 +121,23 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
     )
     : {};
 
+  function profileFact(field, baseFact = {}) {
+    const source = profileOverride.source_label && profileOverride.source_url
+      ? { label: profileOverride.source_label, url: profileOverride.source_url }
+      : baseFact.source;
+    return {
+      ...baseFact,
+      value: profileOverride[field] || baseFact.value,
+      source,
+      plantId: selectedVegetable.id,
+    };
+  }
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
-    onLoad(yard.id).then(({ cells: savedCells, beds: savedBeds, plantings: savedPlantings, plantingHistory: savedHistory }) => {
+    onLoad(yard.id).then(({ cells: savedCells, beds: savedBeds, plantings: savedPlantings }) => {
       if (!active) return;
       const positions = new Map(savedCells.map((cell) => [positionKey(cell.row_index, cell.column_index), cell]));
       const completeCells = makeEmptyCells(yard.grid_rows, yard.grid_columns).map((cell) => ({
@@ -135,10 +148,9 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
       setCells(completeCells);
       setBeds(groups);
       setPlantings(savedPlantings);
-      setPlantingHistory(savedHistory || []);
       setSelectedBedId(groups[0]?.id || "");
       setSelectedPlantId("");
-      setPlantingMode(false);
+      setPlantingMode("plan");
       setDirty(false);
       setLoading(false);
     }).catch((loadError) => {
@@ -158,6 +170,16 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
       window.removeEventListener("pointercancel", endPainting);
     };
   }, []);
+
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warnBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [dirty]);
 
   function paint(row, column) {
     const key = positionKey(row, column);
@@ -195,6 +217,8 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
 
   function changePlantStage(value) {
     if (!selectedPlant) return;
+    setSelectedPlantStage(value);
+    setPlantStageDate(selectedPlant.actual_dates?.[value] || "");
     setPlantings((current) => current.map((plant) =>
       plant.id === selectedPlant.id ? { ...plant, stage: value } : plant,
     ));
@@ -255,20 +279,33 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
 
   function handleCellClick(row, column) {
     const key = positionKey(row, column);
+    setSelectedCellKey(key);
     const existingPlant = plantByPosition.get(key);
     const bedId = bedByPosition.get(key);
+    if (mapLayer === "plants") setSelectedBedId(bedId || "none");
     if (mapLayer !== "plants") {
       if (bedId) setSelectedBedId(bedId);
       if (mapLayer === "layout") setEditorTab("beds");
       return;
     }
     if (existingPlant) {
+      if (plantingMode === "pull") {
+        setPlantings((current) => current.filter((plant) => plant.id !== existingPlant.id));
+        setSelectedPlantId("");
+        setDirty(true);
+        setSavedMessage("");
+        return;
+      }
       setSelectedPlantId(existingPlant.id);
+      setSelectedVegetableId(existingPlant.vegetable_id);
+      setSelectedPlantStage(existingPlant.stage);
+      setPlantStageDate(existingPlant.actual_dates?.[existingPlant.stage] || "");
+      setPlantNoteDraft(existingPlant.note || "");
       if (bedId) setSelectedBedId(bedId);
       setEditorTab("plants");
       return;
     }
-    if (plantingMode) {
+    if (plantingMode === "plant") {
       if (!bedId) return;
       const plant = {
         id: crypto.randomUUID(),
@@ -276,13 +313,14 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
         column_index: column,
         vegetable_id: selectedVegetableId,
         stage: selectedPlantStage,
-        note: "",
+        note: plantNoteDraft,
         forecast_sown_date: null,
-        actual_dates: {},
+        actual_dates: plantStageDate ? { [selectedPlantStage]: plantStageDate } : {},
         sun_level_at_planting: cellByPosition.get(key)?.sun_level || "not_set",
       };
       setPlantings((current) => [...current, plant]);
       setSelectedPlantId(plant.id);
+      setSelectedVegetableId(plant.vegetable_id);
       setSelectedBedId(bedId);
       setDirty(true);
       setSavedMessage("");
@@ -290,6 +328,18 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
       return;
     }
     if (bedId) setSelectedBedId(bedId);
+  }
+
+  function requestLeave() {
+    if (dirty) setLeavePrompt(true);
+    else onBack();
+  }
+
+  async function leaveAfterSave() {
+    if (await save()) {
+      setLeavePrompt(false);
+      onBack();
+    }
   }
 
   async function save() {
@@ -300,8 +350,10 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
       await onSave(yard.id, cells, beds, plantings);
       setDirty(false);
       setSavedMessage("Garden saved");
+      return true;
     } catch (saveError) {
       setError(saveError.message || "Could not save your garden.");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -310,7 +362,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
   return (
     <main className="page-shell editor-shell">
       <header className="topbar editor-topbar">
-        <button className="back-button" onClick={onBack}><span aria-hidden="true">←</span> All yards</button>
+        <button className="back-button" onClick={requestLeave}><span aria-hidden="true">←</span> All yards</button>
         <div className="editor-heading">
           <p className="eyebrow">YOUR GARDEN PLAN</p>
           {editingYardName ? (
@@ -326,6 +378,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
             </button>
           )}
         </div>
+        <WeatherLocationControl value={weatherPlace} onSave={onSaveWeatherPlace} />
         <button className="primary-button save-button" onClick={save} disabled={loading || saving || !dirty}>
           {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
         </button>
@@ -336,9 +389,9 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
             <div>
               <div className="map-layer-tabs" role="tablist" aria-label="Choose what to edit on the map">
                 {[
+                  { id: "plants", label: "Plant layer", icon: "🌱" },
                   { id: "layout", label: "Yard layout", icon: "▦" },
                   { id: "sun", label: "Sun layer", icon: "☀" },
-                  { id: "plants", label: "Plant layer", icon: "🌱" },
                 ].map((layer) => (
                   <button
                     type="button"
@@ -346,7 +399,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
                     key={layer.id}
                     aria-selected={mapLayer === layer.id}
                     className={`map-layer-tab ${mapLayer === layer.id ? "selected" : ""}`}
-                    onClick={() => { setMapLayer(layer.id); setPlantingMode(false); }}
+                    onClick={() => { setMapLayer(layer.id); setEditorTab(layer.id === "plants" ? "plants" : layer.id === "layout" ? "beds" : editorTab); }}
                   >
                     <span aria-hidden="true">{layer.icon}</span>{layer.label}
                   </button>
@@ -375,7 +428,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
                       key={zone.value}
                       className={`zone-option ${selectedZone === zone.value ? "selected" : ""}`}
                       aria-pressed={selectedZone === zone.value}
-                      onClick={() => { setSelectedZone(zone.value); setPlantingMode(false); }}
+                      onClick={() => setSelectedZone(zone.value)}
                     >
                       <span className={`zone-swatch zone-${zone.value}`} aria-hidden="true" />
                       {zone.label}
@@ -383,33 +436,22 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
                   ))}
                 </div>
               ) : (
-                <div className="plant-layer-controls">
-                  <label htmlFor="map-plant-search">Choose a plant to place</label>
-                  <input id="map-plant-search" type="search" value={plantSearch} onChange={(event) => setPlantSearch(event.target.value)} placeholder="Search vegetables and fruit" />
-                  <div className="plant-icon-picker" role="group" aria-label="Choose a plant">
-                    {filteredVegetables.map((vegetable) => (
-                      <button
-                        type="button"
-                        key={vegetable.id}
-                        className={`plant-icon-option ${selectedVegetableId === vegetable.id ? "selected" : ""}`}
-                        aria-pressed={selectedVegetableId === vegetable.id}
-                        title={vegetable.name}
-                        onClick={() => { setSelectedVegetableId(vegetable.id); setSelectedPlantId(""); }}
-                      >
-                        <span aria-hidden="true">{vegetable.icon}</span><small>{vegetable.name}</small>
-                      </button>
-                    ))}
-                    {!filteredVegetables.length && <p className="panel-empty">No crops match that search.</p>}
-                  </div>
-                  <button
-                    type="button"
-                    className={`plant-mode-button ${plantingMode ? "selected" : ""}`}
-                    aria-pressed={plantingMode}
-                    onClick={() => { setPlantingMode((current) => !current); setSelectedPlantId(""); setEditorTab("plants"); }}
-                    disabled={!selectedBed}
-                  >
-                    {plantingMode ? "Done placing plants" : `Place ${VEGETABLE_BY_ID[selectedVegetableId]?.name || "selected plant"}`}
-                  </button>
+                <div className="plant-layer-controls" role="group" aria-label="Choose a plant-layer mode">
+                  {[
+                    ["plan", "Plan"],
+                    ["plant", "Plant"],
+                    ["pull", "Pull"],
+                  ].map(([mode, label]) => (
+                    <button
+                      type="button"
+                      key={mode}
+                      className={`plant-mode-button ${plantingMode === mode ? "selected" : ""}`}
+                      aria-pressed={plantingMode === mode}
+                      onClick={() => { setPlantingMode(mode); setEditorTab("plants"); }}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
@@ -417,9 +459,11 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
               {mapLayer === "sun"
                 ? "Choose a sun level, then tap or drag over garden-bed squares. Other zones are unchanged."
                 : mapLayer === "plants"
-                  ? plantingMode
-                    ? "Tap an empty garden-bed square to add the selected plant, or tap a planted square to edit it."
-                    : "Choose a plant, select Place, then tap an empty garden-bed square. Tap existing plants to edit them."
+                  ? plantingMode === "plant"
+                    ? "Choose a plant and details in the right pane, then tap an empty garden-bed square."
+                    : plantingMode === "pull"
+                      ? "Tap a planted square to pull its plan out of the garden."
+                      : "Select a square to see suggested plants and learn about crops."
                   : "Choose grass, bed, path or edging, then tap or drag over the grid. Select a bed square to manage its details."}
             </p>
           </div>
@@ -450,7 +494,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
                       type="button"
                       role="gridcell"
                       key={key}
-                      className={`garden-cell zone-${cell.zone_type}`}
+                      className={`garden-cell zone-${cell.zone_type} ${selectedCellKey === key ? "selected" : ""}`}
                       data-row-index={cell.row_index}
                       data-column-index={cell.column_index}
                       aria-label={[
@@ -459,6 +503,7 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
                         plant && `${VEGETABLE_BY_ID[plant.vegetable_id]?.name || plant.vegetable_id}, ${PLANT_STAGES.find((stage) => stage.value === plant.stage)?.label || plant.stage}`,
                         mapLayer === "sun" && `sun ${sunLevel?.label || "Not set"}`,
                       ].filter(Boolean).join(", ")}
+                      aria-selected={selectedCellKey === key}
                       onPointerDown={(event) => {
                         if (event.button !== 0) return;
                         if (mapLayer === "plants") return;
@@ -551,75 +596,143 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
           {editorTab === "plants" && (
             <section className="plant-panel" aria-label="Vegetable plantings">
               <div className="plant-panel-heading">
-                <h2>{selectedPlant ? "Plant details" : `Plants${selectedBed ? ` in ${selectedBed.name}` : ""}`}</h2>
+                <h2>{plantingMode === "plan" ? "Plan this square" : plantingMode === "plant" ? "Place a plant" : "Pull a plant"}</h2>
                 <span className="plant-count">{plantsInSelectedBed.length}</span>
               </div>
               {selectedBed ? (
                 <>
-                  <label htmlFor="plant-search">Search fruit and vegetables</label>
-                  <input id="plant-search" type="search" value={plantSearch} onChange={(event) => setPlantSearch(event.target.value)} placeholder="e.g. pumpkin, lime" />
-                  <label htmlFor="vegetable-select">Selected plant</label>
-                  <select id="vegetable-select" value={selectedPlant?.vegetable_id || selectedVegetableId} onChange={(event) => { setSelectedVegetableId(event.target.value); setSelectedPlantId(""); }} disabled={mapLayer === "sun"}>
-                    {filteredVegetables.map((vegetable) => <option value={vegetable.id} key={vegetable.id}>{vegetable.icon} {vegetable.name}</option>)}
-                  </select>
-                  {!filteredVegetables.length && <p className="panel-empty">No crops match that search.</p>}
-                  <div className="crop-profile" aria-live="polite">
-                    <h4><span aria-hidden="true">{selectedVegetable.icon}</span> {selectedVegetable.name}</h4>
-                    <dl>
-                      <ProfileFact label="Description" fact={selectedVegetable.description} />
-                      <ProfileFact label={`Climate (${TROPICAL_AUSTRALIA_CLIMATE})`} fact={selectedVegetable.climate} />
-                      <ProfileFact label="Season" fact={selectedVegetable.season} />
-                      <ProfileFact label="Sun preference" fact={selectedVegetable.sun} />
-                      <ProfileFact label="Companions" fact={selectedVegetable.companions} />
-                    </dl>
-                    {selectedPlant && (
-                      <p className={`sun-suitability ${selectedVegetable.sun.value && selectedPlantCell?.sun_level !== "not_set" && !selectedVegetable.sun.value.includes(selectedPlantCell?.sun_level) ? "sun-warning" : ""}`}>
-                        <strong>Square sun:</strong> {getSunSuitability(selectedVegetable, selectedPlantCell?.sun_level)}
-                      </p>
-                    )}
-                    <div className="plant-source-links">
-                      Sources: {selectedVegetable.sources.map((source) => (
-                        <a href={source.url} target="_blank" rel="noreferrer" key={source.url}>{source.label}</a>
-                      ))}
-                    </div>
-                  </div>
-                  {selectedPlant ? (
-                    <div className="selected-plant">
-                      <label htmlFor="existing-plant-stage">Current stage</label>
-                      <select id="existing-plant-stage" value={selectedPlant.stage} onChange={(event) => changePlantStage(event.target.value)}>
-                        {PLANT_STAGES.map((stage) => <option value={stage.value} key={stage.value}>{stage.label}</option>)}
-                      </select>
-                      <label htmlFor="plant-note">Notes for this plant</label>
-                      <textarea id="plant-note" rows="3" maxLength="300" value={selectedPlant.note || ""} onChange={(event) => changePlant("note", event.target.value)} placeholder="Short description or observation" />
-                      <button type="button" className="remove-plant-button" onClick={removePlant}>Remove plant</button>
-                    </div>
-                  ) : (
+                  {plantingMode === "plan" ? (
                     <>
-                      <label htmlFor="plant-stage">Stage when placing</label>
-                      <select id="plant-stage" value={selectedPlantStage} onChange={(event) => setSelectedPlantStage(event.target.value)}>
-                        {PLANT_STAGES.map((stage) => <option value={stage.value} key={stage.value}>{stage.label}</option>)}
-                      </select>
-                      <p className="quiet-note">Choose the Plant layer above, then tap a planted square to edit it or place a new plant.</p>
-                      {!plantsInSelectedBed.length && (
+                      <p className="quiet-note">{selectedCellKey ? `Selected square ${selectedCellKey.replace(":", ", ")}` : "Select a garden-bed square to see recommendations."}</p>
+                      {selectedCellKey && (
                         <div className="recommendations">
-                          <h4>Suggestions for this bed</h4>
-                          <p className="quiet-note">Ranked with available bed-history data. Climate, season, sun requirements and companion facts are not verified here, so no suitability is assumed.</p>
-                          {recommendations.slice(0, 5).map(({ plant, reasons }) => (
-                            <article className="recommendation-card" key={plant.id}>
-                              <strong>{plant.icon} {plant.name}</strong>
-                              <ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-                              <div className="recommendation-sources">
-                                {plant.sources.map((source) => <a href={source.url} target="_blank" rel="noreferrer" key={source.url}>{source.label}</a>)}
-                              </div>
-                              <button type="button" className="text-button" onClick={() => { setSelectedVegetableId(plant.id); setMapLayer("plants"); setPlantingMode(true); }}>Select to plant</button>
-                            </article>
+                          <h4>Suggested plants</h4>
+                          {recommendations.slice(0, 5).map(({ plant }) => (
+                            <button
+                              type="button"
+                              className="suggested-plant"
+                              key={plant.id}
+                              onClick={() => { setSelectedVegetableId(plant.id); setSelectedPlantId(""); setPlantingMode("plant"); }}
+                            >
+                              <span aria-hidden="true">{plant.icon}</span>{plant.name}
+                            </button>
                           ))}
+                          {!recommendations.length && <p className="panel-empty">No suggestions are available for this square yet.</p>}
                         </div>
                       )}
+                      <div className="learn-plant">
+                        <h4>Learn a plant</h4>
+                        <label htmlFor="learn-plant-search">Search and select a plant</label>
+                        <input
+                          id="learn-plant-search"
+                          type="search"
+                          list="learn-plant-options"
+                          value={selectedVegetable.name}
+                          onChange={(event) => {
+                            const match = VEGETABLES.find((plant) => plant.name.toLowerCase() === event.target.value.toLowerCase());
+                            if (match) {
+                              setSelectedVegetableId(match.id);
+                              setSelectedPlantId("");
+                              setSelectedPlantStage(PLANT_STAGES[0].value);
+                              setPlantStageDate("");
+                              setPlantNoteDraft("");
+                            }
+                          }}
+                        />
+                        <datalist id="learn-plant-options">
+                          {VEGETABLES.map((plant) => <option key={plant.id} value={plant.name} />)}
+                        </datalist>
+                        <div className="crop-profile" aria-live="polite">
+                          <h4><span aria-hidden="true">{selectedVegetable.icon}</span> {selectedVegetable.name}</h4>
+                          <dl>
+                            <ProfileFact label="Description" fact={profileFact("description", selectedVegetable.description)} />
+                            <ProfileFact
+                              label="Sow / seedling season"
+                              fact={profileFact("season", {
+                                ...selectedVegetable.season,
+                                value: selectedVegetable.seasonalSchedule.value
+                                  ? Object.entries(selectedVegetable.seasonalSchedule.value)
+                                    .filter(([, schedule]) => schedule.action.startsWith("sow"))
+                                    .map(([season]) => season)
+                                  : selectedVegetable.season.value,
+                                source: selectedVegetable.seasonalSchedule.source,
+                              })}
+                            />
+                            <ProfileFact label="Sun preference" fact={profileFact("sun", selectedVegetable.sun)} />
+                            <ProfileFact label="Avoid rotations" fact={profileFact("avoid_rotation")} />
+                            <ProfileFact label="Avoid companions" fact={profileFact("avoid_companion")} />
+                            <ProfileFact
+                              label="Companions"
+                              fact={profileFact("companions", {
+                                ...selectedVegetable.companions,
+                                value: Array.isArray(selectedVegetable.companions.value)
+                                  ? selectedVegetable.companions.value.map((id) => VEGETABLE_BY_ID[id]?.name || id).join(", ")
+                                  : selectedVegetable.companions.value,
+                              })}
+                            />
+                          </dl>
+                        </div>
+                      </div>
+                    </>
+                  ) : plantingMode === "pull" ? (
+                    <p className="panel-empty">Tap a planted square on the map to remove a mistaken plant plan. Removed plans will not affect future recommendations.</p>
+                  ) : (
+                    <>
+                      <label htmlFor="vegetable-select">Plant</label>
+                      <input
+                        id="vegetable-select"
+                        type="search"
+                        list="place-plant-options"
+                        value={selectedVegetable.name}
+                        onChange={(event) => {
+                          const match = VEGETABLES.find((plant) => plant.name.toLowerCase() === event.target.value.toLowerCase());
+                          if (match) {
+                            setSelectedVegetableId(match.id);
+                            setSelectedPlantId("");
+                            setSelectedPlantStage(PLANT_STAGES[0].value);
+                            setPlantStageDate("");
+                            setPlantNoteDraft("");
+                          }
+                        }}
+                      />
+                      <datalist id="place-plant-options">
+                        {VEGETABLES.map((plant) => <option key={plant.id} value={plant.name} />)}
+                      </datalist>
+                      <label htmlFor="plant-stage">{selectedPlant ? "Stage" : "Stage to place"}</label>
+                      <select id="plant-stage" value={selectedPlant?.stage || selectedPlantStage} onChange={(event) => {
+                        if (selectedPlant) changePlantStage(event.target.value);
+                        else {
+                          setSelectedPlantStage(event.target.value);
+                          setPlantStageDate("");
+                        }
+                      }}>
+                        {PLANT_STAGES.map((stage) => <option value={stage.value} key={stage.value}>{stage.label}</option>)}
+                      </select>
+                      <label htmlFor="plant-stage-date">Date for stage</label>
+                      <input
+                        id="plant-stage-date"
+                        type="date"
+                        value={selectedPlant ? (selectedPlant.actual_dates?.[selectedPlant.stage] || "") : plantStageDate}
+                        onChange={(event) => selectedPlant
+                          ? changeActualDate(selectedPlant.stage, event.target.value)
+                          : setPlantStageDate(event.target.value)}
+                      />
+                      <label htmlFor="plant-note">Notes</label>
+                      <textarea
+                        id="plant-note"
+                        rows="3"
+                        maxLength={300}
+                        value={selectedPlant?.note ?? plantNoteDraft}
+                        onChange={(event) => selectedPlant ? changePlant("note", event.target.value) : setPlantNoteDraft(event.target.value)}
+                        placeholder="Short description or observation"
+                      />
+                      {selectedPlant ? (
+                        <button type="button" className="remove-plant-button" onClick={removePlant}>Remove plan</button>
+                      ) : <p className="quiet-note">Tap an empty garden-bed square to place this plant and its details.</p>}
                     </>
                   )}
                 </>
-              ) : <p className="panel-empty">Create a garden bed in the Yard layout layer before placing plants.</p>}
+              ) : <p className="panel-empty">{selectedCellKey && beds.length ? "Select a garden-bed square to plan or place a plant." : "Create a garden bed in the Yard layout layer before placing plants."}</p>}
               <p className="quiet-note">One plant per garden-bed square. Plantings outside beds remain stored and reappear if their square returns to a bed.</p>
             </section>
           )}
@@ -680,6 +793,19 @@ export default function YardEditor({ yard, onBack, onLoad, onSave, onRename, onD
         </aside>
       </div>
       <footer className="page-footer">Grid cells are relative and do not represent a fixed distance.</footer>
+      {leavePrompt && (
+        <div className="leave-prompt-backdrop">
+          <section className="leave-prompt" role="alertdialog" aria-modal="true" aria-labelledby="leave-prompt-title">
+            <h2 id="leave-prompt-title">Save changes before leaving?</h2>
+            <p>Your garden has unsaved edits.</p>
+            <div>
+              <button type="button" className="primary-button" disabled={saving} onClick={leaveAfterSave}>Save and leave</button>
+              <button type="button" className="remove-plant-button" disabled={saving} onClick={() => { setLeavePrompt(false); onBack(); }}>Discard edits</button>
+              <button type="button" className="text-button" disabled={saving} onClick={() => setLeavePrompt(false)}>Stay here</button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

@@ -75,7 +75,7 @@ test("stage duration review uses the same lifecycle for every crop", () => {
 test("pumpkin harvest guidance stays a sourced range instead of invented stage durations", () => {
   const pumpkin = VEGETABLES.find((plant) => plant.id === "pumpkin");
   assert.deepEqual(pumpkin.sowingToHarvest.value, { min: 4, max: 5, unit: "months" });
-  assert.match(pumpkin.sowingToHarvest.source.label, /Gardenate tropical/i);
+  assert.equal(pumpkin.sowingToHarvest.source.label, "Gardenate");
   assert.equal(pumpkin.stageDurationsWeeks["fruiting:harvest"].value, null);
   assert.deepEqual(calculateHarvestWindow(pumpkin, "2026-01-31"), {
     start: "2026-05-31",
